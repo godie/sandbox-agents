@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SANDBOX_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+exec "$SANDBOX_ROOT/scripts/sandbox-docker.sh" "$@"

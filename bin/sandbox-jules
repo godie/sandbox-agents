@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Sandbox agent wrapper for Jules (Google)
+set -e
+
+SANDBOX_DIR="${SANDBOX_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+WORKSPACE="${1:-$(pwd)}"
+TIMESTAMP=$(date +%s)
+
+exec make -f "$SANDBOX_DIR/makefile" \
+  WORKSPACE="$WORKSPACE" \
+  CONTAINER_NAME="sandbox-jules-$TIMESTAMP" \
+  RUNNER=jules \
+  agent-task
