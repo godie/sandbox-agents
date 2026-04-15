@@ -1,14 +1,10 @@
 FROM node:22-bookworm-slim
 
-
+# Default environment variables (non-sensitive)
 ENV DEBIAN_FRONTEND=noninteractive
 ENV HOME=/home/opencode
 ENV WORKDIR=/workspace
 ENV OPENCODE_CONFIG_DIR=/home/opencode/.config/opencode
-ENV CURSOR_API_KEY=
-ENV ANTHROPIC_API_KEY=
-ENV GOOGLE_CLOUD_PROJECT=
-ENV CODEX_API_KEY=
 
 
 RUN apt-get update && apt-get install -y --no-install-recommends \

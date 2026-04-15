@@ -1,45 +1,60 @@
 ---
 name: sandbox-git-agent-workflow
 description: >-
-  Flujo estándar para agentes en el sandbox Docker (git fetch, rama opcional,
-  commit, push, PR opcional con gh). Usar cuando se ejecuten tareas de código
-  aisladas con OpenCode o GitHub Copilot CLI sobre /workspace.
+  Standard workflow for agents in the Docker sandbox (git fetch, optional branch,
+  commit, push, optional PR with gh). Use when running isolated code tasks
+  with OpenCode, GitHub Copilot CLI, Claude Code, Jules, Codex or other agents
+  on /workspace.
 ---
 
-# Sandbox: flujo git y pull request
+# Sandbox: Git Workflow and Pull Request
 
-## Cuándo aplicarlo
+## When to Apply
 
-Al trabajar en **sandbox-agents** (contenedor) con el repo montado en **`/workspace`**, sigue este flujo salvo que el usuario o las variables **`SANDBOX_SKIP_BRANCH`** / **`SANDBOX_SKIP_PR`** indiquen lo contrario.
+When working in **sandbox-agents** (container) with the repo mounted at **`/workspace`**, follow this workflow unless the user or **`SANDBOX_SKIP_BRANCH`** / **`SANDBOX_SKIP_PR`** variables indicate otherwise.
 
-## Pasos
+## Steps
 
-1. **`git fetch origin`** y detectar la rama por defecto (`main`, `master` u otra convención del repo).
-2. **Rama nueva** (si no está desactivado): crear desde la rama por defecto un nombre corto y descriptivo (p. ej. `agent/resumen-tarea`).
-3. Implementar la tarea con cambios **mínimos** y revisables.
-4. **`git add`** y **`git commit`** con mensaje claro.
-5. **`git push -u origin <rama>`** cuando corresponda (SSH/HTTPS según `origin`).
-6. **Pull request** (si no está desactivado): `gh pr create --base <default> --head <rama> --title "..." --body "..."` de forma no interactiva si es posible.
+1. **`git fetch origin`** and detect the default branch (`main`, `master` or other repo convention).
+2. **New branch** (if not disabled): create from the default branch with a short, descriptive name (e.g. `agent/task-summary`).
+3. Implement the task with **minimal**, reviewable changes.
+4. **`git add`** and **`git commit`** with a clear message.
+5. **`git push -u origin <branch>`** when appropriate (SSH/HTTPS according to `origin`).
+6. **Pull request** (if not disabled): `gh pr create --base <default> --head <branch> --title "..." --body "..."` non-interactively if possible.
 
-## Flags del sandbox
+## Sandbox Flags
 
-| Variable / flag        | Efecto                                      |
-| ---------------------- | ------------------------------------------- |
-| `SANDBOX_SKIP_BRANCH=1` | No crear rama nueva; trabajar en la actual |
-| `SANDBOX_SKIP_PR=1`     | No abrir PR                                 |
-| `agent-interactive.sh --no-branch` | Mismo efecto que skip branch antes del menú |
-| `agent-interactive.sh --no-pr`     | Mismo efecto que skip PR antes del menú     |
+| Variable / Flag | Effect |
+|-----------------|--------|
+| `SANDBOX_SKIP_BRANCH=1` | Do not create new branch; work on the current branch |
+| `SANDBOX_SKIP_PR=1` | Do not open PR |
+| `agent-interactive.sh --no-branch` | Same effect as skip branch before menu |
+| `agent-interactive.sh --no-pr` | Same effect as skip PR before menu |
 
-## Notas
+## Notes
 
-- Si algo es ambiguo, documenta suposiciones en el cuerpo del PR o en el mensaje de commit.
-- **`gh`** y **`git`** deben respetar la configuración global del contenedor (usuario, SSH, `GH_TOKEN`).
+- If something is ambiguous, document assumptions in the PR body or commit message.
+- **`gh`** and **`git`** must respect the container's global configuration (user, SSH, `GH_TOKEN`).
 
-## Implementación en el repo
+## Available Executors
 
-El texto operativo que recibe el modelo se genera en:
+The sandbox supports the following executors:
 
-- `scripts/lib/workflow-instructions.sh` (fragmento incluido en el prompt)
-- `scripts/run-task.sh` (ensambla tarea + contexto + workflow)
+| Executor | Command | Description |
+|----------|---------|-------------|
+| opencode | `sandbox-opencode` | OpenCode AI CLI |
+| copilot | `sandbox-copilot` | GitHub Copilot CLI |
+| hermes | `sandbox-hermes` | Hermes via OpenRouter |
+| ollama | `sandbox-ollama` | Ollama local models |
+| claude | `sandbox-claude` | Claude Code (Anthropic) |
+| jules | `sandbox-jules` | Jules (Google) |
+| codex | `sandbox-codex` | Codex (OpenAI) |
 
-Al añadir ejecutores nuevos (además de **opencode** y **copilot**), extiende el `case` en `run-task.sh` y la lista en `agent-interactive.sh`.
+## Implementation in the Repo
+
+The operational text received by the model is generated in:
+
+- `scripts/lib/workflow-instructions.sh` (snippet included in the prompt)
+- `scripts/run-task.sh` (assembles task + context + workflow)
+
+When adding new executors (in addition to **opencode**, **copilot**, **claude**, **jules**, **codex**), extend the `case` in `run-task.sh` and the list in `agent-interactive.sh`.

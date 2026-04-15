@@ -1,6 +1,6 @@
 # sandbox-agents
 
-Isolated Docker environment for running code agents (**OpenCode**, **GitHub Copilot CLI**, **Hermes**, **Ollama**, **Claude Code**, **Jules**, **Codex**) on a real repository: `git`, `gh`, optional branch, commit, push, and optional pull request.
+Isolated Docker environment for running code agents ([**OpenCode**](https://opencode.ai/), **GitHub Copilot CLI**, **Hermes**, **Ollama**, **Claude Code**, **Jules**, **Codex**) on a real repository: `git`, `gh`, optional branch, commit, push, and optional pull request.
 
 ## Available Executors
 
@@ -8,8 +8,8 @@ The sandbox supports **seven** executors:
 
 | Executor | Description | Key Variable |
 |----------|-------------|--------------|
-| **opencode** | OpenCode AI CLI | `OPENAI_API_KEY` |
-| **copilot** | GitHub Copilot CLI | `GITHUB_TOKEN` |
+| **[opencode](https://opencode.ai/)** | [OpenCode AI CLI](https://opencode.ai/) | `OPENAI_API_KEY` |
+| **[copilot](https://github.com/features/copilot)** | GitHub Copilot CLI | `GITHUB_TOKEN` |
 | **hermes** | Hermes via OpenRouter | `OPENROUTER_API_KEY` |
 | **ollama** | Ollama local (Jan/Qwen) | `OLLAMA_HOST` (default: `http://host.docker.internal:11434`) |
 | **claude** | Claude Code (Anthropic) | `ANTHROPIC_API_KEY` |
@@ -26,8 +26,8 @@ Having a **reproducible sandbox** where an agent:
 
 | Executor | Description | Default Model |
 |----------|-------------|---------------|
-| opencode | OpenCode AI CLI | latest OpenCode |
-| copilot | GitHub Copilot CLI | GPT-4o / Claude Sonnet |
+| [opencode](https://opencode.ai/) | [OpenCode AI CLI](https://opencode.ai/) | latest OpenCode |
+| [copilot](https://github.com/features/copilot) | GitHub Copilot CLI | GPT-4o / Claude Sonnet |
 | hermes | Hermes (Nous Research) | `openrouter/nousresearch/hermes-3-llama-3.1-405b` |
 | ollama | Ollama local (Jan) | `qwen3:latest` (change with `MODEL`) |
 | claude | Claude Code (Anthropic) | claude-opus-4-5 (change with `MODEL`) |
@@ -40,13 +40,13 @@ Having a **reproducible sandbox** where an agent:
 
 - **Docker** running
 - **Git** installed on the host
-- **SSH key** for GitHub authentication (default: `~/.ssh/id_godie_github`)
+- **SSH key** for GitHub authentication (default: `~/.ssh/id_rsa`)
 
 ### API Keys (depending on executor)
 
 | Executor | Required | How to Get |
 |----------|----------|------------|
-| `OPENAI_API_KEY` | For OpenCode | [platform.openai.com](https://platform.openai.com/api-keys) |
+| `OPENAI_API_KEY` | For OpenCode | [platform.openai.com](https://platform.openai.com/api-keys) or [opencode.ai](https://opencode.ai/) |
 | `OPENROUTER_API_KEY` | For Hermes/OpenRouter | [openrouter.ai/keys](https://openrouter.ai/keys) |
 | `ANTHROPIC_API_KEY` | For Claude Code | [console.anthropic.com](https://console.anthropic.com/settings/keys) |
 | `CODEX_API_KEY` | For Codex | [platform.openai.com](https://platform.openai.com/api-keys) |
@@ -69,7 +69,7 @@ The token is resolved in this order:
 
 ### SSH Configuration
 
-- SSH key for pushing via SSH (default: `~/.ssh/id_godie_github`; change with `SSH_KEY`)
+- SSH key for pushing via SSH (default: `~/.ssh/id_rsa`; change with `SSH_KEY`)
 - Optional: `~/.local/share/opencode/auth.json` for reusing OpenCode session (read-only mount)
 
 ## Installation
@@ -121,8 +121,8 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
 
 | Command | Executor | Description |
 |---------|----------|-------------|
-| `sandbox-opencode` | OpenCode AI | Run task with OpenCode |
-| `sandbox-copilot` | GitHub Copilot | Run task with Copilot CLI |
+| `sandbox-opencode` | [OpenCode AI](https://opencode.ai/) | Run task with OpenCode |
+| `sandbox-copilot` | [GitHub Copilot](https://github.com/features/copilot) | Run task with Copilot CLI |
 | `sandbox-hermes` | Hermes (OpenRouter) | Run task with Hermes |
 | `sandbox-ollama` | Ollama local | Run task with local Ollama |
 | `sandbox-claude` | Claude Code (Anthropic) | Run task with Claude Code |
@@ -213,15 +213,7 @@ cd /path/to/your-repo
 make -f /path/to/sandbox-agents/makefile agent-task TASK='Describe the task'
 ```
 
-| Variable | Example | Effect |
-|----------|---------|--------|
-| `RUNNER` | `copilot` / `hermes` / `ollama` | Uses the corresponding executor |
-| `SANDBOX_SKIP_BRANCH` | `1` | Do not create new branch |
-| `SANDBOX_SKIP_PR` | `1` | Do not open PR |
-| `SANDBOX_MODEL` | `openai/gpt-4o` / `gpt-5.3-codex` | OpenCode `-m` or Copilot `--model` |
-| `MODEL` | `openrouter/nousresearch/hermes-3-llama-3.1-405b` / `qwen3:latest` | Model for Hermes or Ollama |
-| `CONTEXT` | text | Appended to the prompt |
-| `OLLAMA_HOST` | `http://host.docker.internal:11434` | Ollama server URL from Docker container |
+See [Environment Variables](#environment-variables) for all available options.
 
 Examples:
 
@@ -238,6 +230,79 @@ SANDBOX_SKIP_BRANCH=1 SANDBOX_SKIP_PR=1 make -f /path/to/sandbox-agents/makefile
 WORKSPACE=/path/to/repo /path/to/sandbox-agents/scripts/sandbox-docker.sh run
 ```
 
+## Environment Variables
+
+### Runner Variables
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `RUNNER` | `opencode` | Agent executor to use: `opencode`, `copilot`, `hermes`, `ollama`, `claude`, `jules`, `codex` |
+| `MODEL` | executor default | Model to use for the executor |
+| `SANDBOX_MODEL` | - | Model passed to OpenCode `-m` or Copilot `--model` |
+| `CONTEXT` | - | Additional context appended to the task prompt |
+
+### API Keys
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `OPENAI_API_KEY` | For OpenCode | OpenAI API key for OpenCode executor |
+| `ANTHROPIC_API_KEY` | For Claude Code | Anthropic API key for Claude Code executor |
+| `OPENROUTER_API_KEY` | For Hermes | OpenRouter API key for Hermes executor |
+| `CODEX_API_KEY` | For Codex | OpenAI API key for Codex executor |
+| `GITHUB_TOKEN` | For Copilot & PR | GitHub token for Copilot CLI and push/PR operations |
+| `GOOGLE_CLOUD_PROJECT` | For Jules | Google Cloud project ID for Jules executor |
+| `CURSOR_API_KEY` | Optional | API key for Cursor agent |
+| `OLLAMA_HOST` | For Ollama | Ollama server URL (default: `http://host.docker.internal:11434`) |
+
+### Git Configuration
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `GIT_USER_NAME` | `agent` | Git user name for commits |
+| `GIT_USER_EMAIL` | `agent@example.com` | Git user email for commits |
+| `SSH_KEY` | `~/.ssh/id_rsa` | SSH private key for git operations |
+| `GIT_SSH_PRIVATE_KEY` | - | SSH private key content (alternative to `SSH_KEY`) |
+
+### Sandbox Configuration
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `WORKSPACE` | current directory | Path to mount as `/workspace` in the container |
+| `IMAGE` | `sandbox-agents:latest` | Docker image to use |
+| `CONTAINER_NAME` | `sandbox-agents` | Name for the Docker container |
+| `GITHUB_TOKEN_FILE` | `./githubtoken` | Path to GitHub token file fallback |
+| `AUTH_JSON` | `~/.local/share/opencode/auth.json` | OpenCode session file (read-only mount) |
+| `SANDBOX_SKIP_BRANCH` | `0` | Set to `1` to skip branch creation |
+| `SANDBOX_SKIP_PR` | `0` | Set to `1` to skip PR creation |
+| `COPILOT_MODEL` | - | Specific model for Copilot CLI |
+
+### Example: All Environment Variables
+
+```bash
+# API Keys
+export OPENAI_API_KEY=sk-...
+export ANTHROPIC_API_KEY=sk-ant-...
+export OPENROUTER_API_KEY=sk-or-...
+export CODEX_API_KEY=sk-...
+export GITHUB_TOKEN=ghp_...
+export GOOGLE_CLOUD_PROJECT=my-project
+
+# Ollama
+export OLLAMA_HOST=http://host.docker.internal:11434
+
+# Git Configuration
+export GIT_USER_NAME="Agent Bot"
+export GIT_USER_EMAIL="agent@example.com"
+export SSH_KEY=~/.ssh/id_rsa
+
+# Sandbox Options
+export WORKSPACE=/path/to/repo
+export RUNNER=opencode
+export SANDBOX_SKIP_BRANCH=0
+export SANDBOX_SKIP_PR=0
+export MODEL=gpt-4o
+```
+
 ## Scripts (Mounted)
 
 The host mounts **`scripts/`** to **`/opt/sandbox/scripts`**. No need to copy scripts to the product repo.
@@ -246,7 +311,7 @@ The host mounts **`scripts/`** to **`/opt/sandbox/scripts`**. No need to copy sc
 |--------|-------|
 | `agent-interactive.sh` | Interactive TTY menu |
 | `agent-task.sh` | Minimal input → `run-task.sh` |
-| `run-task.sh` | Assembles prompt + executes OpenCode, Copilot, Hermes, or Ollama |
+| `run-task.sh` | Assembles prompt + executes all executors |
 | `lib/workflow-instructions.sh` | Git/PR workflow text (optional branch/PR) |
 
 ## Adding New Agents
@@ -428,7 +493,7 @@ GIT_USER_NAME=Your Name
 GIT_USER_EMAIL=your.email@example.com
 
 # SSH Key (if pushing via SSH)
-SSH_KEY=~/.ssh/id_godie_github
+SSH_KEY=~/.ssh/id_rsa
 
 # Claude Code (Anthropic)
 ANTHROPIC_API_KEY=sk-ant-...

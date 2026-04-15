@@ -12,7 +12,7 @@ GITHUB_TOKEN_FILE="${GITHUB_TOKEN_FILE:-$SANDBOX_ROOT/githubtoken}"
 if [[ "$GITHUB_TOKEN_FILE" != /* ]]; then
 	GITHUB_TOKEN_FILE="$SANDBOX_ROOT/$GITHUB_TOKEN_FILE"
 fi
-SSH_KEY="${SSH_KEY:-$HOME/.ssh/id_godie_github}"
+SSH_KEY="${SSH_KEY:-$HOME/.ssh/id_rsa}"
 AUTH_JSON="${AUTH_JSON:-$HOME/.local/share/opencode/auth.json}"
 
 SCRIPTS_VOL=(-v "$SANDBOX_ROOT/scripts:/opt/sandbox/scripts:ro")
@@ -93,8 +93,8 @@ run_interactive() {
 		-e GOOGLE_CLOUD_PROJECT="${GOOGLE_CLOUD_PROJECT:-}" \
 		-e CODEX_API_KEY="${CODEX_API_KEY:-}" \
 		-e OLLAMA_HOST="${OLLAMA_HOST:-http://host.docker.internal:11434}" \
-		-e GIT_USER_NAME="${GIT_USER_NAME:-godie}" \
-		-e GIT_USER_EMAIL="${GIT_USER_EMAIL:-godie.mendoza@gmail.com}" \
+		-e GIT_USER_NAME="${GIT_USER_NAME:-agent}" \
+		-e GIT_USER_EMAIL="${GIT_USER_EMAIL:-yourmail@gmail.com}" \
 		-e GIT_SSH_PRIVATE_KEY="$(cat "$SSH_KEY" 2>/dev/null || true)" \
 		-e GITHUB_TOKEN="$RESOLVED_GITHUB_TOKEN" \
 		-e GH_TOKEN="$RESOLVED_GITHUB_TOKEN" \
@@ -126,8 +126,8 @@ run_agent_task() {
 		-e GOOGLE_CLOUD_PROJECT="${GOOGLE_CLOUD_PROJECT:-}" \
 		-e CODEX_API_KEY="${CODEX_API_KEY:-}" \
 		-e OLLAMA_HOST="${OLLAMA_HOST:-http://host.docker.internal:11434}" \
-		-e GIT_USER_NAME="${GIT_USER_NAME:-godie}" \
-		-e GIT_USER_EMAIL="${GIT_USER_EMAIL:-godie.mendoza@gmail.com}" \
+		-e GIT_USER_NAME="${GIT_USER_NAME:-agent}" \
+		-e GIT_USER_EMAIL="${GIT_USER_EMAIL:-agent.mendoza@gmail.com}" \
 		-e GIT_SSH_PRIVATE_KEY="$(cat "$SSH_KEY" 2>/dev/null || true)" \
 		-e GITHUB_TOKEN="$RESOLVED_GITHUB_TOKEN" \
 		-e GH_TOKEN="$RESOLVED_GITHUB_TOKEN" \
@@ -166,8 +166,8 @@ run_agent_ui() {
 		-e GOOGLE_CLOUD_PROJECT="${GOOGLE_CLOUD_PROJECT:-}" \
 		-e CODEX_API_KEY="${CODEX_API_KEY:-}" \
 		-e OLLAMA_HOST="${OLLAMA_HOST:-http://host.docker.internal:11434}" \
-		-e GIT_USER_NAME="${GIT_USER_NAME:-godie}" \
-		-e GIT_USER_EMAIL="${GIT_USER_EMAIL:-godie.mendoza@gmail.com}" \
+		-e GIT_USER_NAME="${GIT_USER_NAME:-agent}" \
+		-e GIT_USER_EMAIL="${GIT_USER_EMAIL:-agent.mendoza@gmail.com}" \
 		-e GIT_SSH_PRIVATE_KEY="$(cat "$SSH_KEY" 2>/dev/null || true)" \
 		-e GITHUB_TOKEN="$RESOLVED_GITHUB_TOKEN" \
 		-e GH_TOKEN="$RESOLVED_GITHUB_TOKEN" \
