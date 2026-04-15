@@ -14,6 +14,7 @@ if [[ "$GITHUB_TOKEN_FILE" != /* ]]; then
 fi
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/id_rsa}"
 AUTH_JSON="${AUTH_JSON:-$HOME/.local/share/opencode/auth.json}"
+QWEN_AUTH_DIR="${QWEN_AUTH_DIR:-$HOME/.qwen}"
 
 SCRIPTS_VOL=(-v "$SANDBOX_ROOT/scripts:/opt/sandbox/scripts:ro")
 
@@ -55,8 +56,8 @@ authenticate_github() {
 
 require_openai() {
 	[[ -n "${OPENAI_API_KEY:-}" ]] || {
-		echo "Error: exporta OPENAI_API_KEY en el host (necesario para OpenCode)"
-		exit 1
+		echo "Warning: exporta OPENAI_API_KEY en el host (necesario para OpenCode)"
+		#exit 1
 	}
 }
 
@@ -72,12 +73,16 @@ maybe_require_openai_for_runner() {
 run_interactive() {
 	authenticate_github || exit 1
 	local -a auth=()
+	local -a qwen_auth=()
 	local -a cmd=("$@")
 	if [[ ${#cmd[@]} -eq 0 ]]; then
 		cmd=(bash)
 	fi
 	if [[ -f "$AUTH_JSON" ]]; then
 		auth=(-v "$AUTH_JSON:/home/opencode/.local/share/opencode/auth.json:ro")
+	fi
+	if [[ -d "$QWEN_AUTH_DIR" ]]; then
+		qwen_auth=(-v "$QWEN_AUTH_DIR:/home/opencode/.qwen:ro")
 	fi
 	exec docker run --rm -it \
 		--name "$CONTAINER_NAME" \
@@ -92,6 +97,8 @@ run_interactive() {
 		-e ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}" \
 		-e GOOGLE_CLOUD_PROJECT="${GOOGLE_CLOUD_PROJECT:-}" \
 		-e CODEX_API_KEY="${CODEX_API_KEY:-}" \
+		-e DASHSCOPE_API_KEY="${DASHSCOPE_API_KEY:-}" \
+		-e BAILIAN_CODING_PLAN_API_KEY="${BAILIAN_CODING_PLAN_API_KEY:-}" \
 		-e OLLAMA_HOST="${OLLAMA_HOST:-http://host.docker.internal:11434}" \
 		-e GIT_USER_NAME="${GIT_USER_NAME:-agent}" \
 		-e GIT_USER_EMAIL="${GIT_USER_EMAIL:-yourmail@gmail.com}" \
@@ -99,6 +106,7 @@ run_interactive() {
 		-e GITHUB_TOKEN="$RESOLVED_GITHUB_TOKEN" \
 		-e GH_TOKEN="$RESOLVED_GITHUB_TOKEN" \
 		"${auth[@]}" \
+		"${qwen_auth[@]}" \
 		"${SCRIPTS_VOL[@]}" \
 		-v "$WORKSPACE:/workspace" \
 		-w /workspace \
@@ -110,8 +118,12 @@ run_agent_task() {
 	authenticate_github || exit 1
 	maybe_require_openai_for_runner
 	local -a auth=()
+	local -a qwen_auth=()
 	if [[ -f "$AUTH_JSON" ]]; then
 		auth=(-v "$AUTH_JSON:/home/opencode/.local/share/opencode/auth.json:ro")
+	fi
+	if [[ -d "$QWEN_AUTH_DIR" ]]; then
+		qwen_auth=(-v "$QWEN_AUTH_DIR:/home/opencode/.qwen:ro")
 	fi
 	exec docker run --rm -it \
 		--name "${CONTAINER_NAME}-task" \
@@ -125,6 +137,8 @@ run_agent_task() {
 		-e ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}" \
 		-e GOOGLE_CLOUD_PROJECT="${GOOGLE_CLOUD_PROJECT:-}" \
 		-e CODEX_API_KEY="${CODEX_API_KEY:-}" \
+		-e DASHSCOPE_API_KEY="${DASHSCOPE_API_KEY:-}" \
+		-e BAILIAN_CODING_PLAN_API_KEY="${BAILIAN_CODING_PLAN_API_KEY:-}" \
 		-e OLLAMA_HOST="${OLLAMA_HOST:-http://host.docker.internal:11434}" \
 		-e GIT_USER_NAME="${GIT_USER_NAME:-agent}" \
 		-e GIT_USER_EMAIL="${GIT_USER_EMAIL:-agent.mendoza@gmail.com}" \
@@ -140,6 +154,7 @@ run_agent_task() {
 		-e MODEL="${MODEL:-}" \
 		-e COPILOT_MODEL="${COPILOT_MODEL:-}" \
 		"${auth[@]}" \
+		"${qwen_auth[@]}" \
 		"${SCRIPTS_VOL[@]}" \
 		-v "$WORKSPACE:/workspace" \
 		-w /workspace \
@@ -150,8 +165,12 @@ run_agent_task() {
 run_agent_ui() {
 	authenticate_github || exit 1
 	local -a auth=()
+	local -a qwen_auth=()
 	if [[ -f "$AUTH_JSON" ]]; then
 		auth=(-v "$AUTH_JSON:/home/opencode/.local/share/opencode/auth.json:ro")
+	fi
+	if [[ -d "$QWEN_AUTH_DIR" ]]; then
+		qwen_auth=(-v "$QWEN_AUTH_DIR:/home/opencode/.qwen:ro")
 	fi
 	exec docker run --rm -it \
 		--name "${CONTAINER_NAME}-ui" \
@@ -165,6 +184,8 @@ run_agent_ui() {
 		-e ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}" \
 		-e GOOGLE_CLOUD_PROJECT="${GOOGLE_CLOUD_PROJECT:-}" \
 		-e CODEX_API_KEY="${CODEX_API_KEY:-}" \
+		-e DASHSCOPE_API_KEY="${DASHSCOPE_API_KEY:-}" \
+		-e BAILIAN_CODING_PLAN_API_KEY="${BAILIAN_CODING_PLAN_API_KEY:-}" \
 		-e OLLAMA_HOST="${OLLAMA_HOST:-http://host.docker.internal:11434}" \
 		-e GIT_USER_NAME="${GIT_USER_NAME:-agent}" \
 		-e GIT_USER_EMAIL="${GIT_USER_EMAIL:-agent.mendoza@gmail.com}" \
@@ -172,6 +193,7 @@ run_agent_ui() {
 		-e GITHUB_TOKEN="$RESOLVED_GITHUB_TOKEN" \
 		-e GH_TOKEN="$RESOLVED_GITHUB_TOKEN" \
 		"${auth[@]}" \
+		"${qwen_auth[@]}" \
 		"${SCRIPTS_VOL[@]}" \
 		-v "$WORKSPACE:/workspace" \
 		-w /workspace \

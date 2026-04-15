@@ -1,10 +1,10 @@
 # sandbox-agents
 
-Isolated Docker environment for running code agents ([**OpenCode**](https://opencode.ai/), **GitHub Copilot CLI**, **Hermes**, **Ollama**, **Claude Code**, **Jules**, **Codex**) on a real repository: `git`, `gh`, optional branch, commit, push, and optional pull request.
+Isolated Docker environment for running code agents ([**OpenCode**](https://opencode.ai/), **GitHub Copilot CLI**, **Hermes**, **Ollama**, **Claude Code**, **Jules**, **Qwen Code**, **Codex**) on a real repository: `git`, `gh`, optional branch, commit, push, and optional pull request.
 
 ## Available Executors
 
-The sandbox supports **seven** executors:
+The sandbox supports **eight** executors:
 
 | Executor | Description | Key Variable |
 |----------|-------------|--------------|
@@ -14,6 +14,7 @@ The sandbox supports **seven** executors:
 | **ollama** | Ollama local (Jan/Qwen) | `OLLAMA_HOST` (default: `http://host.docker.internal:11434`) |
 | **claude** | Claude Code (Anthropic) | `ANTHROPIC_API_KEY` |
 | **jules** | Jules (Google) | `GOOGLE_CLOUD_PROJECT` |
+| **qwen** | [Qwen Code](https://github.com/QwenLM/qwen-code) | `DASHSCOPE_API_KEY` |
 | **codex** | Codex (OpenAI) | `CODEX_API_KEY` |
 
 Having a **reproducible sandbox** where an agent:
@@ -32,6 +33,7 @@ Having a **reproducible sandbox** where an agent:
 | ollama | Ollama local (Jan) | `qwen3:latest` (change with `MODEL`) |
 | claude | Claude Code (Anthropic) | claude-opus-4-5 (change with `MODEL`) |
 | jules | Jules (Google) | Google's default model |
+| qwen | [Qwen Code](https://github.com/QwenLM/qwen-code) | `qwen3.6-plus` (change with `MODEL`) |
 | codex | Codex (OpenAI) | claude-sonnet-4-20250514 (change with `MODEL`) |
 
 ## Requirements
@@ -52,6 +54,8 @@ Having a **reproducible sandbox** where an agent:
 | `CODEX_API_KEY` | For Codex | [platform.openai.com](https://platform.openai.com/api-keys) |
 | `GITHUB_TOKEN` | For Copilot, push, and PR | `gh auth token` or create manually |
 | `GOOGLE_CLOUD_PROJECT` | For Jules | [Google Cloud Console](https://console.cloud.google.com) |
+| `DASHSCOPE_API_KEY` | For Qwen Code | [Alibaba Cloud ModelStudio](https://modelstudio.console.alibabacloud.com/) |
+| `BAILIAN_CODING_PLAN_API_KEY` | For Qwen Code (Coding Plan) | [Alibaba Cloud Coding Plan](https://modelstudio.console.alibabacloud.com/?tab=coding-plan#/efm/coding-plan-index) |
 | `OLLAMA_HOST` | For Ollama (local) | Default: `http://host.docker.internal:11434` |
 
 ### Additional Requirements by Executor
@@ -71,6 +75,42 @@ The token is resolved in this order:
 
 - SSH key for pushing via SSH (default: `~/.ssh/id_rsa`; change with `SSH_KEY`)
 - Optional: `~/.local/share/opencode/auth.json` for reusing OpenCode session (read-only mount)
+
+### Qwen Code Authentication
+
+Qwen Code supports two authentication methods:
+
+#### OAuth (Free - 100 requests/day)
+
+If you've authenticated locally with `qwen auth`, your credentials are automatically reused in the sandbox via a read-only mount of `~/.qwen`.
+
+```bash
+# Local setup (one-time)
+qwen auth  # Opens browser for login with your qwen.ai account
+
+# Then use in sandbox - credentials are automatically mounted
+TASK='Your task' sandbox-qwen
+```
+
+The OAuth credentials are stored in `~/.qwen/oauth_creds.json` and mounted to the container automatically (read-only).
+
+#### API Key (Higher quotas)
+
+For higher request quotas, use Alibaba Cloud API keys:
+
+```bash
+# Dashscope API
+export DASHSCOPE_API_KEY=sk-...
+TASK='Your task' sandbox-qwen
+
+# Or Coding Plan API (recommended for heavy usage)
+export BAILIAN_CODING_PLAN_API_KEY=sk-...
+TASK='Your task' sandbox-qwen
+```
+
+Get your API keys at:
+- [Alibaba Cloud ModelStudio](https://modelstudio.console.alibabacloud.com/)
+- [Alibaba Cloud Coding Plan](https://modelstudio.console.alibabacloud.com/?tab=coding-plan#/efm/coding-plan-index)
 
 ## Installation
 
@@ -127,6 +167,7 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
 | `sandbox-ollama` | Ollama local | Run task with local Ollama |
 | `sandbox-claude` | Claude Code (Anthropic) | Run task with Claude Code |
 | `sandbox-jules` | Jules (Google) | Run task with Jules |
+| `sandbox-qwen` | [Qwen Code](https://github.com/QwenLM/qwen-code) | Run task with Qwen Code |
 | `sandbox-codex` | Codex (OpenAI) | Run task with Codex |
 | `sandbox-agent` | Interactive menu | Interactive TTY menu |
 | `sandbox-shell` | Interactive shell | Interactive bash shell |
@@ -156,6 +197,9 @@ TASK='Add new API endpoint' sandbox-claude
 
 # Run with Jules (Google)
 TASK='Write unit tests' sandbox-jules
+
+# Run with Qwen Code (Alibaba Cloud)
+TASK='Optimize database queries' sandbox-qwen
 
 # Run with Codex (OpenAI)
 TASK='Refactor auth module' sandbox-codex
@@ -236,7 +280,7 @@ WORKSPACE=/path/to/repo /path/to/sandbox-agents/scripts/sandbox-docker.sh run
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `RUNNER` | `opencode` | Agent executor to use: `opencode`, `copilot`, `hermes`, `ollama`, `claude`, `jules`, `codex` |
+| `RUNNER` | `opencode` | Agent executor to use: `opencode`, `copilot`, `hermes`, `ollama`, `claude`, `jules`, `qwen`, `codex` |
 | `MODEL` | executor default | Model to use for the executor |
 | `SANDBOX_MODEL` | - | Model passed to OpenCode `-m` or Copilot `--model` |
 | `CONTEXT` | - | Additional context appended to the task prompt |
@@ -251,6 +295,8 @@ WORKSPACE=/path/to/repo /path/to/sandbox-agents/scripts/sandbox-docker.sh run
 | `CODEX_API_KEY` | For Codex | OpenAI API key for Codex executor |
 | `GITHUB_TOKEN` | For Copilot & PR | GitHub token for Copilot CLI and push/PR operations |
 | `GOOGLE_CLOUD_PROJECT` | For Jules | Google Cloud project ID for Jules executor |
+| `DASHSCOPE_API_KEY` | For Qwen Code | Alibaba Cloud ModelStudio API key |
+| `BAILIAN_CODING_PLAN_API_KEY` | For Qwen Code (Coding Plan) | Alibaba Cloud Coding Plan API key |
 | `CURSOR_API_KEY` | Optional | API key for Cursor agent |
 | `OLLAMA_HOST` | For Ollama | Ollama server URL (default: `http://host.docker.internal:11434`) |
 
@@ -272,6 +318,7 @@ WORKSPACE=/path/to/repo /path/to/sandbox-agents/scripts/sandbox-docker.sh run
 | `CONTAINER_NAME` | `sandbox-agents` | Name for the Docker container |
 | `GITHUB_TOKEN_FILE` | `./githubtoken` | Path to GitHub token file fallback |
 | `AUTH_JSON` | `~/.local/share/opencode/auth.json` | OpenCode session file (read-only mount) |
+| `QWEN_AUTH_DIR` | `~/.qwen` | Qwen Code OAuth credentials directory (read-only mount) |
 | `SANDBOX_SKIP_BRANCH` | `0` | Set to `1` to skip branch creation |
 | `SANDBOX_SKIP_PR` | `0` | Set to `1` to skip PR creation |
 | `COPILOT_MODEL` | - | Specific model for Copilot CLI |
@@ -286,6 +333,8 @@ export OPENROUTER_API_KEY=sk-or-...
 export CODEX_API_KEY=sk-...
 export GITHUB_TOKEN=ghp_...
 export GOOGLE_CLOUD_PROJECT=my-project
+export DASHSCOPE_API_KEY=sk-...
+export BAILIAN_CODING_PLAN_API_KEY=sk-...
 
 # Ollama
 export OLLAMA_HOST=http://host.docker.internal:11434
@@ -501,6 +550,11 @@ ANTHROPIC_API_KEY=sk-ant-...
 # Jules (Google)
 GOOGLE_CLOUD_PROJECT=your-project-id
 
+# Qwen Code (Alibaba Cloud)
+DASHSCOPE_API_KEY=sk-...
+# Or use Coding Plan for higher quotas
+BAILIAN_CODING_PLAN_API_KEY=sk-...
+
 # Codex (OpenAI)
 CODEX_API_KEY=sk-...
 ```
@@ -564,6 +618,10 @@ RUNNER=copilot SANDBOX_MODEL=claude-sonnet-4.5 make -f /path/to/sandbox-agents/m
 
 # Hermes (Nous Research)
 RUNNER=hermes make -f /path/to/sandbox-agents/makefile agent-task TASK='Write unit tests for calculator'
+
+# Qwen Code (uses OAuth if authenticated locally, or DASHSCOPE_API_KEY)
+RUNNER=qwen make -f /path/to/sandbox-agents/makefile agent-task TASK='Fix authentication bug'
+DASHSCOPE_API_KEY=sk-... RUNNER=qwen make -f /path/to/sandbox-agents/makefile agent-task TASK='Add new feature'
 ```
 
 ### Development Workflow
@@ -700,6 +758,40 @@ export OPENAI_API_KEY=sk-...
 # Check usage at https://openrouter.ai/keys
 # Generate new key if needed
 export OPENROUTER_API_KEY=sk-or-...
+```
+
+### Qwen Code Issues
+
+**"Authentication required" or browser login prompt**
+```bash
+# Option 1: Use OAuth (free tier - 100 requests/day)
+# First authenticate locally:
+qwen auth
+
+# Your credentials (~/.qwen) are automatically mounted to the container
+
+# Option 2: Use API key (higher quotas)
+export DASHSCOPE_API_KEY=sk-...
+# or
+export BAILIAN_CODING_PLAN_API_KEY=sk-...
+```
+
+**"OAuth credentials not found"**
+```bash
+# Ensure ~/.qwen directory exists and is accessible
+ls -la ~/.qwen/
+
+# If you haven't authenticated yet, run:
+qwen auth
+```
+
+**"API key not valid"**
+```bash
+# Verify your API key is set correctly
+echo $DASHSCOPE_API_KEY | head -c 10
+
+# Check at Alibaba Cloud ModelStudio
+# https://modelstudio.console.alibabacloud.com/
 ```
 
 ### Ollama Issues
