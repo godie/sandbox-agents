@@ -49,6 +49,7 @@ echo "  4) ollama     — Ollama local (modelo: qwen3:latest por defecto)"
 echo "  5) claude     — Claude Code (Anthropic) — requiere ANTHROPIC_API_KEY"
 echo "  6) jules      — Jules (Google) — requiere GOOGLE_CLOUD_PROJECT"
 echo "  7) codex      — Codex (OpenAI) — requiere CODEX_API_KEY"
+echo "  8) qwen       — Qwen Code (Alibaba Cloud) — requiere DASHSCOPE_API_KEY"
 echo ""
 echo "Modelos de ejemplo (Copilot): gpt-5.3-codex, claude-sonnet-4.5, claude-haiku-4.5"
 echo "Modelos OpenCode: ejecuta 'opencode models' en otra terminal o revisa tu proveedor."
@@ -57,7 +58,7 @@ echo "Modelos Ollama: qwen3:latest, llama3.2:3b, codellama:7b, phi4:latest"
 echo "Modelos Claude Code: claude-opus-4, claude-sonnet-4, claude-haiku-3"
 echo ""
 
-read -r -p "Elige ejecutor [1-7] (1): " choice
+read -r -p "Elige ejecutor [1-8] (1): " choice
 choice="${choice:-1}"
 case "$choice" in
 1 | opencode | "")
@@ -80,6 +81,9 @@ case "$choice" in
 	;;
 7 | codex)
 	export RUNNER=codex
+	;;
+8 | qwen)
+	export RUNNER=qwen
 	;;
 *)
 	echo "Opción no válida."

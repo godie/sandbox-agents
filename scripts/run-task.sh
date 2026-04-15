@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ejecuta la tarea con opencode, copilot, hermes, ollama, claude-code, jules o codex (dentro del contenedor).
+# Ejecuta la tarea con opencode, copilot, hermes, ollama, claude-code, jules, qwen o codex (dentro del contenedor).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,6 +16,8 @@ export OLLAMA_HOST="${OLLAMA_HOST:-http://host.docker.internal:11434}"
 export ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}"
 export GOOGLE_CLOUD_PROJECT="${GOOGLE_CLOUD_PROJECT:-}"
 export CODEX_API_KEY="${CODEX_API_KEY:-}"
+export DASHSCOPE_API_KEY="${DASHSCOPE_API_KEY:-}"
+export BAILIAN_CODING_PLAN_API_KEY="${BAILIAN_CODING_PLAN_API_KEY:-}"
 
 SANDBOX_SKIP_BRANCH="${SANDBOX_SKIP_BRANCH:-0}"
 SANDBOX_SKIP_PR="${SANDBOX_SKIP_PR:-0}"
@@ -255,6 +257,27 @@ run_codex() {
 	exec codex --model "$model" --prompt "$PROMPT"
 }
 
+run_qwen() {
+	command -v qwen >/dev/null 2>&1 || {
+		echo "Error: 'qwen' not found. Install Qwen Code from https://github.com/QwenLM/qwen-code"
+		exit 1
+	}
+
+	local model="${MODEL:-qwen3.6-plus}"
+	local -a args=(-p "$PROMPT")
+
+	if [[ -n "$DASHSCOPE_API_KEY" ]]; then
+		export DASHSCOPE_API_KEY="$DASHSCOPE_API_KEY"
+		args+=(--api-key "$DASHSCOPE_API_KEY")
+	elif [[ -n "$BAILIAN_CODING_PLAN_API_KEY" ]]; then
+		export BAILIAN_CODING_PLAN_API_KEY="$BAILIAN_CODING_PLAN_API_KEY"
+		args+=(--api-key "$BAILIAN_CODING_PLAN_API_KEY")
+	fi
+
+	echo "🤖 Ejecutando Qwen Code (modelo: $model)..."
+	exec qwen "${args[@]}"
+}
+
 case "$(printf '%s' "$RUNNER" | tr '[:upper:]' '[:lower:]')" in
 opencode | code)
 	run_opencode
@@ -274,11 +297,14 @@ claude | claude-code | anthropic)
 jules | google | google-jules)
 	run_jules
 	;;
+qwen | qwen-code)
+	run_qwen
+	;;
 codex | openai-codex)
 	run_codex
 	;;
 *)
-	echo "Error: RUNNER desconocido: $RUNNER (usa opencode, copilot, hermes, ollama, claude-code, jules o codex)."
+	echo "Error: RUNNER desconocido: $RUNNER (usa opencode, copilot, hermes, ollama, claude-code, jules, qwen o codex)."
 	exit 1
 	;;
 esac
