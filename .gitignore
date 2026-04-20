@@ -48,3 +48,6 @@ htmlcov/
 
 # Local container/runtime overrides
 docker-compose.override.yml
+
+# Freebuff orchestrator plan file
+.freebuff-plan.json

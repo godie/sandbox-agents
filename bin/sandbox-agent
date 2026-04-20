@@ -8,7 +8,11 @@ while [[ -L "$SOURCE" ]]; do
     [[ $SOURCE != /* ]] && SOURCE="$(dirname "$SOURCE")/$SOURCE"
 done
 SANDBOX_DIR="${SANDBOX_DIR:-$(cd "$(dirname "$SOURCE")/.." && pwd)}"
-WORKSPACE="${1:-$(pwd)}"
+
+# shellcheck source=sandbox-common.sh
+source "$SANDBOX_DIR/bin/sandbox-common.sh"
+sandbox_parse_interactive_args agent "Interactive menu: select runner, model, task, branch/PR" "$@"
+
 TIMESTAMP=$(date +%s)
 
 exec make -f "$SANDBOX_DIR/makefile" \

@@ -50,15 +50,18 @@ echo "  5) claude     — Claude Code (Anthropic) — requiere ANTHROPIC_API_KEY
 echo "  6) jules      — Jules (Google) — requiere GOOGLE_CLOUD_PROJECT"
 echo "  7) codex      — Codex (OpenAI) — requiere CODEX_API_KEY"
 echo "  8) qwen       — Qwen Code (Alibaba Cloud) — requiere DASHSCOPE_API_KEY"
+echo "  9) freebuff   — Free AI (Ollama + OpenRouter free models, zero cost)"
 echo ""
 echo "Modelos de ejemplo (Copilot): gpt-5.3-codex, claude-sonnet-4.5, claude-haiku-4.5"
 echo "Modelos OpenCode: ejecuta 'opencode models' en otra terminal o revisa tu proveedor."
 echo "Modelos Hermes: openrouter/nousresearch/hermes-3-llama-3.1-405b, openrouter/nousresearch/hermes-3-llama-3.1-70b"
 echo "Modelos Ollama: qwen3:latest, llama3.2:3b, codellama:7b, phi4:latest"
 echo "Modelos Claude Code: claude-opus-4, claude-sonnet-4, claude-haiku-3"
+echo "Modelos Freebuff Ollama: qwen3:latest, codellama:7b, llama3.2:3b, phi4:latest"
+echo "Modelos Freebuff OpenRouter: deepseek/deepseek-chat-v3-0324:free, google/gemma-3-27b-it:free"
 echo ""
 
-read -r -p "Elige ejecutor [1-8] (1): " choice
+read -r -p "Elige ejecutor [1-9] (1): " choice
 choice="${choice:-1}"
 case "$choice" in
 1 | opencode | "")
@@ -84,6 +87,9 @@ case "$choice" in
 	;;
 8 | qwen)
 	export RUNNER=qwen
+	;;
+9 | freebuff | free)
+	export RUNNER=freebuff
 	;;
 *)
 	echo "Opción no válida."
@@ -116,6 +122,45 @@ if [[ "$RUNNER" == "ollama" ]]; then
 		echo "   Asegúrate que Ollama esté corriendo en el host."
 		echo ""
 	fi
+fi
+if [[ "$RUNNER" == "freebuff" ]]; then
+	if [[ -f "$HOME/.config/manicode/credentials.json" ]]; then
+		echo "🔑 Freebuff CLI credentials found (mounted from host)."
+		echo "   Task mode uses curl (Ollama/OpenRouter). For interactive freebuff, use 'sandbox-docker.sh run'"
+	else
+		echo "⚠️  No freebuff credentials found."
+		echo "   Curl mode will be used (Ollama + OpenRouter free models)."
+		if [[ -z "${OPENROUTER_API_KEY:-}" ]]; then
+			echo "   OPENROUTER_API_KEY not set — only Ollama will be available."
+			echo "   To enable freebuff CLI:"
+			echo "     1. Run 'freebuff login' on the host"
+			echo "     2. Set FREEBUFF_CREDS=~/.config/manicode/credentials.json"
+		fi
+	fi
+	echo ""
+	echo "🧠 Orchestrator: auto-mode (decides if task needs decomposition)"
+	read -r -p "   Change mode? [A]uto/[1]force/[0]off (A): " orch_choice
+	orch_choice="${orch_choice:-A}"
+	case "$orch_choice" in
+		1)
+			export FREEBUFF_ORCHESTRATE=1
+			echo "   ✅ Force orchestration (always plan)"
+			;;
+		0)
+			export FREEBUFF_ORCHESTRATE=0
+			echo "   ✅ Single-shot only (no planning)"
+			;;
+		*)
+			export FREEBUFF_ORCHESTRATE=auto
+			echo "   ✅ Auto-mode (orchestrator decides)"
+			;;
+	esac
+	read -r -p "   Auto-approve plans (no TTY needed)? [y/N]: " yn_auto
+	if [[ "${yn_auto:-}" =~ ^[Yy] ]]; then
+		export FREEBUFF_AUTO=1
+		echo "   ✅ Auto-approve enabled."
+	fi
+	echo ""
 fi
 
 echo ""

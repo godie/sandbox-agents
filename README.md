@@ -1,5 +1,11 @@
 # sandbox-agents
 
+**Quick install:**
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/diegomendoza/sandbox-agents/main/scripts/install.sh)"
+```
+
 Isolated Docker environment for running code agents ([**OpenCode**](https://opencode.ai/), **GitHub Copilot CLI**, **Hermes**, **Ollama**, **Claude Code**, **Jules**, **Qwen Code**, **Codex**) on a real repository: `git`, `gh`, optional branch, commit, push, and optional pull request.
 
 ## Available Executors
@@ -16,6 +22,7 @@ The sandbox supports **eight** executors:
 | **jules** | Jules (Google) | `GOOGLE_CLOUD_PROJECT` |
 | **qwen** | [Qwen Code](https://github.com/QwenLM/qwen-code) | `DASHSCOPE_API_KEY` |
 | **codex** | Codex (OpenAI) | `CODEX_API_KEY` |
+| **freebuff** | Free AI Agent (zero cost) | `FREEBUFF_CREDS` (or Ollama/OpenRouter) |
 
 Having a **reproducible sandbox** where an agent:
 
@@ -35,6 +42,7 @@ Having a **reproducible sandbox** where an agent:
 | jules | Jules (Google) | Google's default model |
 | qwen | [Qwen Code](https://github.com/QwenLM/qwen-code) | `qwen3.6-plus` (change with `MODEL`) |
 | codex | Codex (OpenAI) | claude-sonnet-4-20250514 (change with `MODEL`) |
+| freebuff | Free AI Agent (zero cost) | Ollama `qwen3` / OpenRouter free |
 
 ## Requirements
 
@@ -49,14 +57,15 @@ Having a **reproducible sandbox** where an agent:
 | Executor | Required | How to Get |
 |----------|----------|------------|
 | `OPENAI_API_KEY` | For OpenCode | [platform.openai.com](https://platform.openai.com/api-keys) or [opencode.ai](https://opencode.ai/) |
-| `OPENROUTER_API_KEY` | For Hermes/OpenRouter | [openrouter.ai/keys](https://openrouter.ai/keys) |
+| `OPENROUTER_API_KEY` | For Hermes/OpenRouter/Freebuff | [openrouter.ai/keys](https://openrouter.ai/keys) |
 | `ANTHROPIC_API_KEY` | For Claude Code | [console.anthropic.com](https://console.anthropic.com/settings/keys) |
 | `CODEX_API_KEY` | For Codex | [platform.openai.com](https://platform.openai.com/api-keys) |
 | `GITHUB_TOKEN` | For Copilot, push, and PR | `gh auth token` or create manually |
 | `GOOGLE_CLOUD_PROJECT` | For Jules | [Google Cloud Console](https://console.cloud.google.com) |
 | `DASHSCOPE_API_KEY` | For Qwen Code | [Alibaba Cloud ModelStudio](https://modelstudio.console.alibabacloud.com/) |
 | `BAILIAN_CODING_PLAN_API_KEY` | For Qwen Code (Coding Plan) | [Alibaba Cloud Coding Plan](https://modelstudio.console.alibabacloud.com/?tab=coding-plan#/efm/coding-plan-index) |
-| `OLLAMA_HOST` | For Ollama (local) | Default: `http://host.docker.internal:11434` |
+| `OLLAMA_HOST` | For Ollama/Freebuff | Default: `http://host.docker.internal:11434` |
+| `FREEBUFF_CREDS` | For Freebuff CLI | `~/.config/manicode/credentials.json` |
 
 ### Additional Requirements by Executor
 
@@ -89,7 +98,7 @@ If you've authenticated locally with `qwen auth`, your credentials are automatic
 qwen auth  # Opens browser for login with your qwen.ai account
 
 # Then use in sandbox - credentials are automatically mounted
-TASK='Your task' sandbox-qwen
+sandbox-qwen "Your task"
 ```
 
 The OAuth credentials are stored in `~/.qwen/oauth_creds.json` and mounted to the container automatically (read-only).
@@ -101,11 +110,11 @@ For higher request quotas, use Alibaba Cloud API keys:
 ```bash
 # Dashscope API
 export DASHSCOPE_API_KEY=sk-...
-TASK='Your task' sandbox-qwen
+sandbox-qwen "Your task"
 
 # Or Coding Plan API (recommended for heavy usage)
 export BAILIAN_CODING_PLAN_API_KEY=sk-...
-TASK='Your task' sandbox-qwen
+sandbox-qwen "Your task"
 ```
 
 Get your API keys at:
@@ -161,18 +170,32 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
 
 | Command | Executor | Description |
 |---------|----------|-------------|
-| `sandbox-opencode` | [OpenCode AI](https://opencode.ai/) | Run task with OpenCode |
-| `sandbox-copilot` | [GitHub Copilot](https://github.com/features/copilot) | Run task with Copilot CLI |
-| `sandbox-hermes` | Hermes (OpenRouter) | Run task with Hermes |
-| `sandbox-ollama` | Ollama local | Run task with local Ollama |
-| `sandbox-claude` | Claude Code (Anthropic) | Run task with Claude Code |
-| `sandbox-jules` | Jules (Google) | Run task with Jules |
-| `sandbox-qwen` | [Qwen Code](https://github.com/QwenLM/qwen-code) | Run task with Qwen Code |
-| `sandbox-codex` | Codex (OpenAI) | Run task with Codex |
+| `sandbox-opencode "task"` | [OpenCode AI](https://opencode.ai/) | Run task with OpenCode |
+| `sandbox-copilot "task"` | [GitHub Copilot](https://github.com/features/copilot) | Run task with Copilot CLI |
+| `sandbox-hermes "task"` | Hermes (OpenRouter) | Run task with Hermes |
+| `sandbox-ollama "task"` | Ollama local | Run task with local Ollama |
+| `sandbox-claude "task"` | Claude Code (Anthropic) | Run task with Claude Code |
+| `sandbox-jules "task"` | Jules (Google) | Run task with Jules |
+| `sandbox-qwen "task"` | [Qwen Code](https://github.com/QwenLM/qwen-code) | Run task with Qwen Code |
+| `sandbox-codex "task"` | Codex (OpenAI) | Run task with Codex |
+| `sandbox-freebuff "task"` | Free AI Agent (zero cost) | Run task with Freebuff |
 | `sandbox-agent` | Interactive menu | Interactive TTY menu |
 | `sandbox-shell` | Interactive shell | Interactive bash shell |
 
 Each command uses a unique container name (with timestamp) allowing parallel execution on the same repo.
+
+### CLI Flags
+
+All task-based wrappers (`sandbox-opencode`, `sandbox-copilot`, etc.) accept these flags:
+
+| Flag | Description |
+|------|-------------|
+| `-w, --workspace DIR` | Project directory (default: current directory) |
+| `-m, --model MODEL` | Override the default model |
+| `-c, --context TEXT` | Extra context to include with the task |
+| `-h, --help` | Show usage information |
+
+Interactive wrappers (`sandbox-agent`, `sandbox-shell`) accept only `-w` and `-h`.
 
 ### Using Wrapper Commands
 
@@ -181,37 +204,71 @@ Each command uses a unique container name (with timestamp) allowing parallel exe
 cd ~/my-project
 
 # Run a task with OpenCode (creates agent/task-opencode branch)
-TASK='Fix authentication bug' sandbox-opencode
+sandbox-opencode "Fix authentication bug"
 
 # Run another task in parallel with Copilot (creates agent/task-copilot branch)
-TASK='Add unit tests' sandbox-copilot
+sandbox-copilot "Add unit tests"
 
 # Run with Hermes in another terminal
-TASK='Refactor user module' sandbox-hermes
+sandbox-hermes "Refactor user module"
 
 # Run with local Ollama
-TASK='Optimize queries' sandbox-ollama
+sandbox-ollama "Optimize queries"
 
 # Run with Claude Code (Anthropic)
-TASK='Add new API endpoint' sandbox-claude
+sandbox-claude "Add new API endpoint"
 
 # Run with Jules (Google)
-TASK='Write unit tests' sandbox-jules
+sandbox-jules "Write unit tests"
 
 # Run with Qwen Code (Alibaba Cloud)
-TASK='Optimize database queries' sandbox-qwen
+sandbox-qwen "Optimize database queries"
 
 # Run with Codex (OpenAI)
-TASK='Refactor auth module' sandbox-codex
+sandbox-codex "Refactor auth module"
+
+# Run with Freebuff (zero cost — uses Ollama or OpenRouter free models)
+sandbox-freebuff "Fix CSS layout"
 
 # Interactive menu
 sandbox-agent
 ```
 
-**Important**: Each wrapper automatically:
+### Advanced CLI Examples
+
+```bash
+# Specify a different workspace directory
+sandbox-opencode -w ~/other-project "Fix the build error"
+
+# Override the model
+sandbox-opencode -m gpt-4o "Refactor the API handlers"
+sandbox-ollama -m codellama:7b "Write unit tests for utils"
+
+# Add extra context for better results
+sandbox-claude -c "We use ESLint with @typescript-eslint/recommended" "Fix linting errors"
+
+# Combine flags
+sandbox-copilot -w ~/myproject -m claude-sonnet-4 -c "Focus on auth module" "Add error handling"
+
+# Freebuff with orchestrator mode
+FREEBUFF_ORCHESTRATE=1 sandbox-freebuff "Large refactoring task"
+FREEBUFF_AUTO=1 sandbox-freebuff "Auto-approve plan and execute"
+
+# Show help for any wrapper
+sandbox-opencode --help
+sandbox-agent -h
+```
+
+Each wrapper automatically:
 - Creates a unique container name (with timestamp)
 - Creates a new branch for the task
 - Mounts the current directory as workspace
+
+> **⚠️ Breaking change (v2)**:
+> 1. The task description is now a **positional argument**: `sandbox-opencode "task"` instead of `TASK='task' sandbox-opencode`.
+> 2. The first positional argument is now the **task**, not the workspace. Use `-w` for workspace: `sandbox-opencode -w /path/to/project "task"`.
+>
+> If you accidentally pass a directory path as the first argument, the wrapper will detect it and offer a migration hint.
 
 ## Usage
 
@@ -507,6 +564,7 @@ Update the table in this README.md with the new agent information.
 | `Dockerfile` | Sandbox image definition |
 | `opencode.json` | OpenCode permissions |
 | `entrypoint.sh` | SSH + `git config` setup |
+| `bin/sandbox-common.sh` | Shared argument parser for all `sandbox-*` CLI wrappers |
 | `scripts/sandbox-docker.sh` | `docker run` host script: `run`, `agent-task`, `agent-ui` |
 | `scripts/run-task.sh` | Prompt assembly + executor execution |
 | `makefile` | `build`, `run`, `agent-ui`, `agent-task` targets |
@@ -610,18 +668,17 @@ docker run --rm -it \
 ### Basic Task Execution
 
 ```bash
-# OpenCode with default settings
+# Wrapper CLI (recommended)
+sandbox-opencode "Add input validation to login form"
+sandbox-copilot -m claude-sonnet-4.5 "Refactor user auth module"
+sandbox-hermes "Write unit tests for calculator"
+sandbox-qwen "Fix authentication bug"
+DASHSCOPE_API_KEY=sk-... sandbox-qwen "Add new feature"
+
+# Makefile (also valid — useful in scripts or CI)
 make -f /path/to/sandbox-agents/makefile agent-task TASK='Add input validation to login form'
-
-# Copilot with specific model
 RUNNER=copilot SANDBOX_MODEL=claude-sonnet-4.5 make -f /path/to/sandbox-agents/makefile agent-task TASK='Refactor user auth module'
-
-# Hermes (Nous Research)
 RUNNER=hermes make -f /path/to/sandbox-agents/makefile agent-task TASK='Write unit tests for calculator'
-
-# Qwen Code (uses OAuth if authenticated locally, or DASHSCOPE_API_KEY)
-RUNNER=qwen make -f /path/to/sandbox-agents/makefile agent-task TASK='Fix authentication bug'
-DASHSCOPE_API_KEY=sk-... RUNNER=qwen make -f /path/to/sandbox-agents/makefile agent-task TASK='Add new feature'
 ```
 
 ### Development Workflow
@@ -644,9 +701,13 @@ make -f /path/to/sandbox-agents/makefile agent-task TASK='Create pull request wi
 
 ```bash
 # Process multiple files
-make -f /path/to/sandbox-agents/makefile agent-task TASK='Fix TypeScript errors in src/utils/*.ts'
+sandbox-opencode "Fix TypeScript errors in src/utils/*.ts"
 
 # Add context for better results
+sandbox-opencode -c "We use ESLint with @typescript-eslint/recommended" "Fix linting errors"
+
+# Makefile equivalents
+make -f /path/to/sandbox-agents/makefile agent-task TASK='Fix TypeScript errors in src/utils/*.ts'
 CONTEXT='We use ESLint with @typescript-eslint/recommended' \
 make -f /path/to/sandbox-agents/makefile agent-task TASK='Fix linting errors'
 ```
@@ -661,7 +722,10 @@ ollama serve
 ollama pull codellama:7b
 ollama pull qwen2.5-coder:7b
 
-# Use with sandbox
+# Use with wrapper CLI
+sandbox-ollama -m codellama:7b "Optimize database queries"
+
+# Or via Makefile
 RUNNER=ollama MODEL=codellama:7b \
 make -f /path/to/sandbox-agents/makefile agent-task TASK='Optimize database queries'
 ```

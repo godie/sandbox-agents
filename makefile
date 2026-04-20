@@ -11,17 +11,20 @@ RUNNER                ?= opencode
 SANDBOX_SKIP_BRANCH   ?= 0
 SANDBOX_SKIP_PR       ?= 0
 SANDBOX_MODEL         ?=
+FREEBUFF_ORCHESTRATE  ?= auto
+FREEBUFF_AUTO         ?= 0
 export IMAGE CONTAINER_NAME SSH_KEY GITHUB_TOKEN_FILE AUTH_JSON SANDBOX_ROOT
 INSTALL_DIR           ?= $(HOME)/.local/bin
 BIN_NAME              ?= sandbox-agents
 
-.PHONY: help check-docker build run shell agent-task agent-ui install uninstall
+.PHONY: help check-docker build run shell agent-task agent-ui install uninstall lint
 
 .DEFAULT_GOAL := help
 
 help:
 	@echo "sandbox-agents — sandbox Docker para agentes (OpenCode / Copilot CLI)"
 	@echo ""
+	@echo "  make lint           ShellCheck linting de bin/sandbox-* scripts"
 	@echo "  make check-docker   Comprueba que Docker esté disponible"
 	@echo "  make build          Construye la imagen $(IMAGE)"
 	@echo "  make run / shell    Shell interactivo; scripts en /opt/sandbox/scripts"
@@ -42,6 +45,16 @@ help:
 	@echo ""
 	@echo "Variables: WORKSPACE, RUNNER, SANDBOX_SKIP_BRANCH, SANDBOX_SKIP_PR, SANDBOX_MODEL, …"
 	@echo "Token gh: GITHUB_TOKEN o gh auth token o archivo githubtoken; OPENAI_API_KEY salvo RUNNER=copilot"
+
+lint:
+	@err=0; \
+	shellcheck -s bash $(SANDBOX_ROOT)/bin/sandbox-common.sh $(SANDBOX_ROOT)/bin/sandbox-agents || err=1; \
+	for f in $(SANDBOX_ROOT)/bin/sandbox-*; do \
+		[ "$$(basename $$f)" = sandbox-common.sh ] || [ "$$(basename $$f)" = sandbox-agents ] && continue; \
+		shellcheck -s bash "$$f" || err=1; \
+	done; \
+	[ "$$err" -eq 0 ] && echo "All bin/sandbox-* scripts pass shellcheck ✓"; \
+	exit $$err
 
 check-docker:
 	@command -v docker >/dev/null 2>&1 || { echo "Error: Docker no está instalado o no está en PATH"; exit 1; }
@@ -67,15 +80,26 @@ agent-task: check-docker
 		SANDBOX_SKIP_BRANCH="$(SANDBOX_SKIP_BRANCH)" \
 		SANDBOX_SKIP_PR="$(SANDBOX_SKIP_PR)" \
 		SANDBOX_MODEL="$(SANDBOX_MODEL)" \
+		FREEBUFF_ORCHESTRATE="$(FREEBUFF_ORCHESTRATE)" \
+		FREEBUFF_AUTO="$(FREEBUFF_AUTO)" \
 		OPENAI_API_KEY="$$OPENAI_API_KEY" \
 		"$(SANDBOX_ROOT)/scripts/sandbox-docker.sh" agent-task
 
 install:
 	@mkdir -p "$(INSTALL_DIR)"
-	@install -m 0755 "$(SANDBOX_ROOT)/bin/$(BIN_NAME)" "$(INSTALL_DIR)/$(BIN_NAME)"
-	@echo "Instalado en $(INSTALL_DIR)/$(BIN_NAME)"
+	@for f in $(SANDBOX_ROOT)/bin/sandbox-*; do \
+		[ "$$(basename $$f)" = sandbox-common.sh ] && continue; \
+		ln -snf "$$f" "$(INSTALL_DIR)/$$(basename $$f)"; \
+		echo "  Linked $$(basename $$f) → $$f"; \
+	done
+	@echo ""
+	@echo "All sandbox-* commands installed (symlinks) in $(INSTALL_DIR)"
 	@echo "Asegúrate de que $(INSTALL_DIR) esté en tu PATH"
 
 uninstall:
-	@rm -f "$(INSTALL_DIR)/$(BIN_NAME)"
-	@echo "Eliminado $(INSTALL_DIR)/$(BIN_NAME)"
+	@for f in $(SANDBOX_ROOT)/bin/sandbox-*; do \
+		[ "$$(basename $$f)" = sandbox-common.sh ] && continue; \
+		rm -f "$(INSTALL_DIR)/$$(basename $$f)"; \
+		echo "  Removed $$(basename $$f)"; \
+	done
+	@echo "All sandbox-* commands removed from $(INSTALL_DIR)"

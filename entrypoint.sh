@@ -4,6 +4,9 @@ set -euo pipefail
 mkdir -p "$HOME/.ssh"
 chmod 700 "$HOME/.ssh"
 
+# Ensure freebuff config dir exists (credentials.json may be mounted read-only)
+mkdir -p "$HOME/.config/manicode"
+
 if [[ -n "${GIT_SSH_PRIVATE_KEY:-}" ]]; then
   echo "$GIT_SSH_PRIVATE_KEY" > "$HOME/.ssh/id_ed25519"
   chmod 600 "$HOME/.ssh/id_ed25519"

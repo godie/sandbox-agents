@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Sandbox agent wrapper for Freebuff (Codebuff free tier)
+set -e
+
+SOURCE="${BASH_SOURCE[0]}"
+while [[ -L "$SOURCE" ]]; do
+    SOURCE="$(readlink "$SOURCE")"
+    [[ $SOURCE != /* ]] && SOURCE="$(dirname "$SOURCE")/$SOURCE"
+done
+SANDBOX_DIR="${SANDBOX_DIR:-$(cd "$(dirname "$SOURCE")/.." && pwd)}"
+
+# shellcheck source=sandbox-common.sh
+source "$SANDBOX_DIR/bin/sandbox-common.sh"
+sandbox_parse_agent_args freebuff "$@"
+
+TIMESTAMP=$(date +%s)
+
+make_args=(
+  WORKSPACE="$WORKSPACE"
+  CONTAINER_NAME="sandbox-freebuff-$TIMESTAMP"
+  RUNNER=freebuff
+  TASK="$TASK"
+  FREEBUFF_ORCHESTRATE="${FREEBUFF_ORCHESTRATE:-auto}"
+  FREEBUFF_AUTO="${FREEBUFF_AUTO:-0}"
+)
+[[ -n "${MODEL:-}" ]] && make_args+=(SANDBOX_MODEL="$MODEL")
+[[ -n "${CONTEXT:-}" ]] && make_args+=(CONTEXT="$CONTEXT")
+
+exec make -f "$SANDBOX_DIR/makefile" "${make_args[@]}" agent-task

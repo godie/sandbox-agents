@@ -3,6 +3,16 @@
 set -euo pipefail
 
 SANDBOX_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+# Auto-load persisted config from installer
+SANDBOX_ENV_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/sandbox-agents/env"
+if [[ -f "$SANDBOX_ENV_FILE" ]]; then
+	set -a
+	# shellcheck source=/dev/null
+	source "$SANDBOX_ENV_FILE"
+	set +a
+fi
+
 WORKSPACE="${WORKSPACE:-$(pwd)}"
 WORKSPACE="$(cd "$WORKSPACE" && pwd)"
 
@@ -15,6 +25,7 @@ fi
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/id_rsa}"
 AUTH_JSON="${AUTH_JSON:-$HOME/.local/share/opencode/auth.json}"
 QWEN_AUTH_DIR="${QWEN_AUTH_DIR:-$HOME/.qwen}"
+FREEBUFF_CREDS="${FREEBUFF_CREDS:-$HOME/.config/manicode/credentials.json}"
 
 SCRIPTS_VOL=(-v "$SANDBOX_ROOT/scripts:/opt/sandbox/scripts:ro")
 
@@ -74,6 +85,7 @@ run_interactive() {
 	authenticate_github || exit 1
 	local -a auth=()
 	local -a qwen_auth=()
+	local -a freebuff_auth=()
 	local -a cmd=("$@")
 	if [[ ${#cmd[@]} -eq 0 ]]; then
 		cmd=(bash)
@@ -83,6 +95,9 @@ run_interactive() {
 	fi
 	if [[ -d "$QWEN_AUTH_DIR" ]]; then
 		qwen_auth=(-v "$QWEN_AUTH_DIR:/home/opencode/.qwen:ro")
+	fi
+	if [[ -f "$FREEBUFF_CREDS" ]]; then
+		freebuff_auth=(-v "$FREEBUFF_CREDS:/home/opencode/.config/manicode/credentials.json:ro")
 	fi
 	exec docker run --rm -it \
 		--name "$CONTAINER_NAME" \
@@ -100,6 +115,12 @@ run_interactive() {
 		-e DASHSCOPE_API_KEY="${DASHSCOPE_API_KEY:-}" \
 		-e BAILIAN_CODING_PLAN_API_KEY="${BAILIAN_CODING_PLAN_API_KEY:-}" \
 		-e OLLAMA_HOST="${OLLAMA_HOST:-http://host.docker.internal:11434}" \
+		-e FREEBUFF_ORDER="${FREEBUFF_ORDER:-ollama,openrouter}" \
+		-e FREEBUFF_MODEL="${FREEBUFF_MODEL:-}" \
+		-e FREEBUFF_BACKEND="${FREEBUFF_BACKEND:-}" \
+		-e FREEBUFF_CONFIG="${FREEBUFF_CONFIG:-}" \
+		-e FREEBUFF_ORCHESTRATE="${FREEBUFF_ORCHESTRATE:-auto}" \
+		-e FREEBUFF_AUTO="${FREEBUFF_AUTO:-0}" \
 		-e GIT_USER_NAME="${GIT_USER_NAME:-agent}" \
 		-e GIT_USER_EMAIL="${GIT_USER_EMAIL:-yourmail@gmail.com}" \
 		-e GIT_SSH_PRIVATE_KEY="$(cat "$SSH_KEY" 2>/dev/null || true)" \
@@ -107,6 +128,7 @@ run_interactive() {
 		-e GH_TOKEN="$RESOLVED_GITHUB_TOKEN" \
 		"${auth[@]}" \
 		"${qwen_auth[@]}" \
+		"${freebuff_auth[@]}" \
 		"${SCRIPTS_VOL[@]}" \
 		-v "$WORKSPACE:/workspace" \
 		-w /workspace \
@@ -119,11 +141,15 @@ run_agent_task() {
 	maybe_require_openai_for_runner
 	local -a auth=()
 	local -a qwen_auth=()
+	local -a freebuff_auth=()
 	if [[ -f "$AUTH_JSON" ]]; then
 		auth=(-v "$AUTH_JSON:/home/opencode/.local/share/opencode/auth.json:ro")
 	fi
 	if [[ -d "$QWEN_AUTH_DIR" ]]; then
 		qwen_auth=(-v "$QWEN_AUTH_DIR:/home/opencode/.qwen:ro")
+	fi
+	if [[ -f "$FREEBUFF_CREDS" ]]; then
+		freebuff_auth=(-v "$FREEBUFF_CREDS:/home/opencode/.config/manicode/credentials.json:ro")
 	fi
 	exec docker run --rm -it \
 		--name "${CONTAINER_NAME}-task" \
@@ -140,6 +166,12 @@ run_agent_task() {
 		-e DASHSCOPE_API_KEY="${DASHSCOPE_API_KEY:-}" \
 		-e BAILIAN_CODING_PLAN_API_KEY="${BAILIAN_CODING_PLAN_API_KEY:-}" \
 		-e OLLAMA_HOST="${OLLAMA_HOST:-http://host.docker.internal:11434}" \
+		-e FREEBUFF_ORDER="${FREEBUFF_ORDER:-ollama,openrouter}" \
+		-e FREEBUFF_MODEL="${FREEBUFF_MODEL:-}" \
+		-e FREEBUFF_BACKEND="${FREEBUFF_BACKEND:-}" \
+		-e FREEBUFF_CONFIG="${FREEBUFF_CONFIG:-}" \
+		-e FREEBUFF_ORCHESTRATE="${FREEBUFF_ORCHESTRATE:-auto}" \
+		-e FREEBUFF_AUTO="${FREEBUFF_AUTO:-0}" \
 		-e GIT_USER_NAME="${GIT_USER_NAME:-agent}" \
 		-e GIT_USER_EMAIL="${GIT_USER_EMAIL:-agent.mendoza@gmail.com}" \
 		-e GIT_SSH_PRIVATE_KEY="$(cat "$SSH_KEY" 2>/dev/null || true)" \
@@ -155,6 +187,7 @@ run_agent_task() {
 		-e COPILOT_MODEL="${COPILOT_MODEL:-}" \
 		"${auth[@]}" \
 		"${qwen_auth[@]}" \
+		"${freebuff_auth[@]}" \
 		"${SCRIPTS_VOL[@]}" \
 		-v "$WORKSPACE:/workspace" \
 		-w /workspace \
@@ -166,11 +199,15 @@ run_agent_ui() {
 	authenticate_github || exit 1
 	local -a auth=()
 	local -a qwen_auth=()
+	local -a freebuff_auth=()
 	if [[ -f "$AUTH_JSON" ]]; then
 		auth=(-v "$AUTH_JSON:/home/opencode/.local/share/opencode/auth.json:ro")
 	fi
 	if [[ -d "$QWEN_AUTH_DIR" ]]; then
 		qwen_auth=(-v "$QWEN_AUTH_DIR:/home/opencode/.qwen:ro")
+	fi
+	if [[ -f "$FREEBUFF_CREDS" ]]; then
+		freebuff_auth=(-v "$FREEBUFF_CREDS:/home/opencode/.config/manicode/credentials.json:ro")
 	fi
 	exec docker run --rm -it \
 		--name "${CONTAINER_NAME}-ui" \
@@ -187,6 +224,12 @@ run_agent_ui() {
 		-e DASHSCOPE_API_KEY="${DASHSCOPE_API_KEY:-}" \
 		-e BAILIAN_CODING_PLAN_API_KEY="${BAILIAN_CODING_PLAN_API_KEY:-}" \
 		-e OLLAMA_HOST="${OLLAMA_HOST:-http://host.docker.internal:11434}" \
+		-e FREEBUFF_ORDER="${FREEBUFF_ORDER:-ollama,openrouter}" \
+		-e FREEBUFF_MODEL="${FREEBUFF_MODEL:-}" \
+		-e FREEBUFF_BACKEND="${FREEBUFF_BACKEND:-}" \
+		-e FREEBUFF_CONFIG="${FREEBUFF_CONFIG:-}" \
+		-e FREEBUFF_ORCHESTRATE="${FREEBUFF_ORCHESTRATE:-auto}" \
+		-e FREEBUFF_AUTO="${FREEBUFF_AUTO:-0}" \
 		-e GIT_USER_NAME="${GIT_USER_NAME:-agent}" \
 		-e GIT_USER_EMAIL="${GIT_USER_EMAIL:-agent.mendoza@gmail.com}" \
 		-e GIT_SSH_PRIVATE_KEY="$(cat "$SSH_KEY" 2>/dev/null || true)" \
@@ -194,6 +237,7 @@ run_agent_ui() {
 		-e GH_TOKEN="$RESOLVED_GITHUB_TOKEN" \
 		"${auth[@]}" \
 		"${qwen_auth[@]}" \
+		"${freebuff_auth[@]}" \
 		"${SCRIPTS_VOL[@]}" \
 		-v "$WORKSPACE:/workspace" \
 		-w /workspace \
@@ -208,7 +252,8 @@ usage() {
 	echo "  agent-ui    Menú: ejecutor, modelo, tarea, rama/PR"
 	echo ""
 	echo "Token (host): GITHUB_TOKEN → gh auth token → GITHUB_TOKEN_FILE"
-	echo "Variables útiles: WORKSPACE, IMAGE, GITHUB_TOKEN_FILE, SSH_KEY, AUTH_JSON"
+	echo "Variables útiles: WORKSPACE, IMAGE, GITHUB_TOKEN_FILE, SSH_KEY, AUTH_JSON, FREEBUFF_CREDS"
+	echo "Orchestrator: FREEBUFF_ORCHESTRATE=auto|1|0, FREEBUFF_AUTO=1"
 }
 
 main() {

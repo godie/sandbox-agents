@@ -1,0 +1,44 @@
+{
+  "backends": {
+    "ollama": {
+      "host": "http://host.docker.internal:11434",
+      "models": [
+        {
+          "id": "qwen3:latest",
+          "description": "Qwen3 — general coding, good balance",
+          "default": true
+        },
+        {
+          "id": "codellama:7b",
+          "description": "CodeLlama 7B — code-focused, lightweight"
+        },
+        {
+          "id": "llama3.2:3b",
+          "description": "Llama 3.2 3B — fast, small footprint"
+        },
+        {
+          "id": "phi4:latest",
+          "description": "Phi-4 — compact, efficient"
+        }
+      ]
+    },
+    "openrouter": {
+      "models": [
+        {
+          "id": "deepseek/deepseek-chat-v3-0324:free",
+          "description": "DeepSeek Chat V3 — strong coding, free tier",
+          "default": true
+        },
+        {
+          "id": "google/gemma-3-27b-it:free",
+          "description": "Gemma 3 27B — Google open model, free tier"
+        },
+        {
+          "id": "meta-llama/llama-4-maverick:free",
+          "description": "Llama 4 Maverick — Meta open model, free tier"
+        }
+      ]
+    }
+  },
+  "priority": ["ollama", "openrouter"]
+}
