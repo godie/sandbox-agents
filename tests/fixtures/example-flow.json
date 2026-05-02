@@ -1,0 +1,22 @@
+{
+  "flow_id": "review-and-implement",
+  "task": "Add a CHANGELOG entry for the new orchestrator and ensure README mentions it.",
+  "context": "Project: sandbox-agents. Use minimal, reviewable commits.",
+  "agents": [
+    {
+      "id": "plan",
+      "runner": "claude",
+      "prompt": "Read the repository and write a 5-bullet plan for the implementation. Save the plan to .sandbox/plan.md."
+    },
+    {
+      "id": "implement",
+      "runner": "opencode",
+      "prompt": "Follow .sandbox/plan.md and apply the changes."
+    },
+    {
+      "id": "review",
+      "runner": "qwen",
+      "prompt": "Review the diff produced by the previous step and append observations to .sandbox/review.md."
+    }
+  ]
+}

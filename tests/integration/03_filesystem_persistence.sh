@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+# tests/integration/03_filesystem_persistence.sh
+#
+# Validates that the multiagent orchestrator persists artifacts in a way
+# that survives across "agent" invocations — i.e. that a follow-up step
+# can read what a previous step wrote, and that the bus is durable.
+#
+# We use a custom MULTIAGENT_DISPATCH that simulates an agent writing to
+# the workspace and to its outbox. This exercises the same code paths as
+# the real Docker dispatch but without needing a daemon.
+set -uo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../lib/test-helpers.sh
+source "$SCRIPT_DIR/../lib/test-helpers.sh"
+
+ORCH="$REPO_ROOT/scripts/multiagent-orchestrator.sh"
+
+# A fake agent dispatcher: writes a file in $STEP_WORKDIR named after the
+# step, and emits an outbox referencing the path. The orchestrator wraps
+# the dispatcher in step_dispatch_real, which already writes outbox.
+make_fake_agent() {
+    local script_path="$1"
+    cat >"$script_path" <<'FAKE'
+#!/usr/bin/env bash
+set -euo pipefail
+: "${STEP_ID:?}"
+: "${STEP_WORKDIR:?}"
+: "${STEP_HANDOFF_ROOT:?}"
+mkdir -p "$STEP_WORKDIR"
+echo "wrote by $STEP_ID at $(date -u +%FT%TZ)" > "$STEP_WORKDIR/$STEP_ID.artifact"
+echo "fake agent $STEP_ID OK"
+FAKE
+    chmod +x "$script_path"
+}
+
+test_persistence_files_survive_between_steps() {
+    local tmp; tmp="$(mktempdir)"
+    local fake="$tmp/fake-agent.sh"
+    make_fake_agent "$fake"
+
+    local root
+    root="$(
+        cd "$tmp" && \
+        MULTIAGENT_DISPATCH="bash $fake" \
+        "$ORCH" \
+            --task='persistence test' \
+            --agents=claude,opencode \
+            --mode=sequential \
+            --flow-id=persist-flow \
+            --handoff-root="$tmp/handoff" \
+            2>/dev/null | tail -1
+    )"
+
+    assert_dir_exists "$root" || return 1
+    # Sequential mode writes both artifacts to $PWD (cwd of orchestrator),
+    # because step_dispatch_real passes workdir=$PWD.
+    assert_file_exists "$tmp/step1.artifact" || return 1
+    assert_file_exists "$tmp/step2.artifact" || return 1
+
+    local s1 s2
+    s1="$(cat "$tmp/step1.artifact")"
+    s2="$(cat "$tmp/step2.artifact")"
+    assert_contains "$s1" "wrote by step1" || return 1
+    assert_contains "$s2" "wrote by step2" || return 1
+}
+
+test_parallel_steps_have_isolated_worktrees() {
+    local tmp; tmp="$(mktempdir)"
+    local fake="$tmp/fake-agent.sh"
+    make_fake_agent "$fake"
+
+    local root
+    root="$(
+        cd "$tmp" && \
+        MULTIAGENT_DISPATCH="bash $fake" \
+        "$ORCH" \
+            --task='parallel persistence' \
+            --agents=claude,opencode,qwen \
+            --mode=parallel \
+            --flow-id=parallel-iso \
+            --handoff-root="$tmp/handoff" \
+            2>/dev/null | tail -1
+    )"
+
+    # Each parallel step has its own workdir under <root>/work/<step>.
+    assert_file_exists "$root/work/step1/step1.artifact" || return 1
+    assert_file_exists "$root/work/step2/step2.artifact" || return 1
+    assert_file_exists "$root/work/step3/step3.artifact" || return 1
+
+    # No artifact should leak into another step's workdir.
+    [[ ! -f "$root/work/step1/step2.artifact" ]] \
+        || { fail "step2 artifact leaked into step1 workdir"; return 1; }
+    [[ ! -f "$root/work/step2/step1.artifact" ]] \
+        || { fail "step1 artifact leaked into step2 workdir"; return 1; }
+}
+
+test_logs_are_captured_per_step() {
+    local tmp; tmp="$(mktempdir)"
+    local fake="$tmp/fake-agent.sh"
+    make_fake_agent "$fake"
+
+    local root
+    root="$(
+        cd "$tmp" && \
+        MULTIAGENT_DISPATCH="bash $fake" \
+        "$ORCH" \
+            --task='log capture' \
+            --agents=claude,opencode \
+            --mode=sequential \
+            --flow-id=log-test \
+            --handoff-root="$tmp/handoff" \
+            2>/dev/null | tail -1
+    )"
+
+    assert_file_exists "$root/log/step1.log" || return 1
+    assert_file_exists "$root/log/step2.log" || return 1
+    local l1 l2
+    l1="$(cat "$root/log/step1.log")"
+    l2="$(cat "$root/log/step2.log")"
+    assert_contains "$l1" "fake agent step1 OK" || return 1
+    assert_contains "$l2" "fake agent step2 OK" || return 1
+}
+
+test_failed_step_aborts_sequential_flow() {
+    local tmp; tmp="$(mktempdir)"
+    local fake="$tmp/fake-agent.sh"
+    cat >"$fake" <<'FAKE'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ "$STEP_ID" == "step2" ]]; then
+    echo "boom from $STEP_ID" >&2
+    exit 7
+fi
+echo "ok from $STEP_ID"
+FAKE
+    chmod +x "$fake"
+
+    local rc=0
+    local root
+    root="$(
+        cd "$tmp" && \
+        MULTIAGENT_DISPATCH="bash $fake" \
+        "$ORCH" \
+            --task='abort test' \
+            --agents=claude,opencode,qwen \
+            --mode=sequential \
+            --flow-id=abort-flow \
+            --handoff-root="$tmp/handoff" \
+            2>/dev/null | tail -1
+    )" || rc=$?
+    # Orchestrator should exit non-zero (12) when a step fails.
+    if (( rc == 0 )); then
+        fail "orchestrator should exit non-zero when a step fails"
+        return 1
+    fi
+    # The handoff root is still printed before the failure check; recover it.
+    root="$tmp/handoff/abort-flow"
+    assert_file_exists "$root/outbox/step1.json" || return 1
+    assert_file_exists "$root/outbox/step2.json" || return 1
+    [[ ! -f "$root/outbox/step3.json" ]] \
+        || { fail "step3 outbox should not exist after step2 failure"; return 1; }
+    assert_json_eq "$root/outbox/step2.json" '.status' "fail" || return 1
+}
+
+test_state_json_is_incrementally_updated() {
+    local tmp; tmp="$(mktempdir)"
+    local fake="$tmp/fake-agent.sh"
+    make_fake_agent "$fake"
+
+    local root
+    root="$(
+        cd "$tmp" && \
+        MULTIAGENT_DISPATCH="bash $fake" \
+        "$ORCH" \
+            --task='state test' \
+            --agents=claude,opencode \
+            --mode=sequential \
+            --flow-id=state-flow \
+            --handoff-root="$tmp/handoff" \
+            2>/dev/null | tail -1
+    )"
+    assert_json_eq "$root/state.json" '.steps.step1' "ok"        || return 1
+    assert_json_eq "$root/state.json" '.steps.step2' "ok"        || return 1
+    assert_json_eq "$root/state.json" '.status'      "completed" || return 1
+}
+
+main() {
+    printf '\n=== 03: filesystem persistence ===\n'
+    test_case "files written by step N persist for step N+1" \
+        test_persistence_files_survive_between_steps
+    test_case "parallel steps work in isolated directories" \
+        test_parallel_steps_have_isolated_worktrees
+    test_case "per-step logs are captured under log/" \
+        test_logs_are_captured_per_step
+    test_case "a failed step aborts the sequential flow" \
+        test_failed_step_aborts_sequential_flow
+    test_case "state.json is incrementally updated per step" \
+        test_state_json_is_incrementally_updated
+    test_summary
+}
+main "$@"

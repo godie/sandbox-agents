@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+# scripts/lib/handoff.sh
+# Filesystem-based message bus for multi-agent orchestration.
+#
+# Layout (all paths relative to $HANDOFF_ROOT, default .sandbox/handoff/<flow-id>):
+#   flow.json       — flow definition (read-only after creation)
+#   inbox/<step>.json   — message produced by orchestrator, consumed by agent step
+#   outbox/<step>.json  — message produced by agent step, consumed by orchestrator
+#   log/<step>.log      — full stdout/stderr capture of the step
+#   state.json          — incremental flow state (current step, statuses)
+#
+# Functions are intentionally small, side-effect-clear, and dependency-light:
+# only POSIX utilities + jq are required (jq is already in the sandbox image).
+#
+# All public functions log to stderr; stdout is reserved for return values
+# (paths, JSON) so callers can capture them safely.
+set -euo pipefail
+
+# ---------------------------------------------------------------------------
+# logging helpers (always to stderr — keep stdout machine-readable)
+# ---------------------------------------------------------------------------
+handoff_log()  { printf '[handoff] %s\n' "$*" >&2; }
+handoff_warn() { printf '[handoff] WARN: %s\n' "$*" >&2; }
+handoff_err()  { printf '[handoff] ERROR: %s\n' "$*" >&2; }
+
+# ---------------------------------------------------------------------------
+# preconditions
+# ---------------------------------------------------------------------------
+handoff_require_jq() {
+    command -v jq >/dev/null 2>&1 || {
+        handoff_err "'jq' is required but not installed"
+        return 1
+    }
+}
+
+# ---------------------------------------------------------------------------
+# handoff_init <flow_id> <root_dir>
+# Creates the directory layout for a new flow and prints the handoff root.
+# Idempotent: re-running for the same flow_id is a no-op (does not wipe).
+# ---------------------------------------------------------------------------
+handoff_init() {
+    local flow_id="${1:?flow_id required}"
+    local base_dir="${2:-.sandbox/handoff}"
+    local root="$base_dir/$flow_id"
+    mkdir -p "$root/inbox" "$root/outbox" "$root/log"
+    if [[ ! -f "$root/state.json" ]]; then
+        printf '{"flow_id":"%s","status":"initialized","steps":{}}\n' "$flow_id" \
+            > "$root/state.json"
+    fi
+    printf '%s\n' "$root"
+}
+
+# ---------------------------------------------------------------------------
+# handoff_write_flow <root> <flow_json>
+# Persists the canonical flow definition (used by orchestrator + auditors).
+# ---------------------------------------------------------------------------
+handoff_write_flow() {
+    local root="${1:?root required}"
+    local payload="${2:?payload required}"
+    handoff_require_jq
+    printf '%s\n' "$payload" | jq '.' > "$root/flow.json"
+}
+
+# ---------------------------------------------------------------------------
+# handoff_send <root> <step_id> <message_json>
+# Writes an inbox message for the next step. Caller's responsibility to ensure
+# message_json is valid JSON; we re-format with jq to fail fast on malformed
+# input.
+# ---------------------------------------------------------------------------
+handoff_send() {
+    local root="${1:?root required}"
+    local step_id="${2:?step_id required}"
+    local message="${3:?message required}"
+    handoff_require_jq
+    printf '%s\n' "$message" | jq '.' > "$root/inbox/$step_id.json"
+    handoff_log "sent message to step '$step_id' at $root/inbox/$step_id.json"
+}
+
+# ---------------------------------------------------------------------------
+# handoff_receive <root> <step_id>
+# Prints the message destined for <step_id>, or returns non-zero if absent.
+# ---------------------------------------------------------------------------
+handoff_receive() {
+    local root="${1:?root required}"
+    local step_id="${2:?step_id required}"
+    local path="$root/inbox/$step_id.json"
+    if [[ ! -f "$path" ]]; then
+        handoff_err "no inbox message for step '$step_id' at $path"
+        return 1
+    fi
+    cat "$path"
+}
+
+# ---------------------------------------------------------------------------
+# handoff_emit <root> <step_id> <status> <summary> [extra_json]
+# Called by an agent step to publish its result. The "summary" can be a short
+# free-text or JSON-encoded string (we always escape it).
+# ---------------------------------------------------------------------------
+handoff_emit() {
+    local root="${1:?root required}"
+    local step_id="${2:?step_id required}"
+    local status="${3:?status required}"
+    local summary="${4:-}"
+    local extra="${5:-{\}}"
+    handoff_require_jq
+    local ts
+    ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    jq -n \
+        --arg step  "$step_id" \
+        --arg stat  "$status" \
+        --arg sum   "$summary" \
+        --arg ts    "$ts" \
+        --argjson extra "$extra" \
+        '{step:$step,status:$stat,summary:$sum,timestamp:$ts,extra:$extra}' \
+        > "$root/outbox/$step_id.json"
+    handoff_log "step '$step_id' emitted status=$status"
+}
+
+# ---------------------------------------------------------------------------
+# handoff_set_state <root> <step_id> <status>
+# Updates the cumulative state.json so a watcher can see progress without
+# scanning outbox/.
+# ---------------------------------------------------------------------------
+handoff_set_state() {
+    local root="${1:?root required}"
+    local step_id="${2:?step_id required}"
+    local status="${3:?status required}"
+    handoff_require_jq
+    local tmp
+    tmp="$(mktemp "$root/state.json.XXXXXX")"
+    jq --arg step "$step_id" --arg status "$status" \
+        '.steps[$step] = $status | .updated_at = (now | todate)' \
+        "$root/state.json" > "$tmp"
+    mv "$tmp" "$root/state.json"
+}
+
+# ---------------------------------------------------------------------------
+# handoff_status <root>
+# Prints the current state.json (for debugging/CLIs).
+# ---------------------------------------------------------------------------
+handoff_status() {
+    local root="${1:?root required}"
+    cat "$root/state.json"
+}
+
+# ---------------------------------------------------------------------------
+# handoff_lock <root> [<timeout_seconds>]
+# Acquires a coarse-grained lock on the flow. We use mkdir for atomicity —
+# `flock(1)` is not always available in slim Docker images.
+# Caller must invoke handoff_unlock when done.
+# ---------------------------------------------------------------------------
+handoff_lock() {
+    local root="${1:?root required}"
+    local timeout="${2:-30}"
+    local lock="$root/.lock"
+    local waited=0
+    while ! mkdir "$lock" 2>/dev/null; do
+        if (( waited >= timeout )); then
+            handoff_err "timeout acquiring lock at $lock"
+            return 1
+        fi
+        sleep 1
+        waited=$(( waited + 1 ))
+    done
+}
+
+handoff_unlock() {
+    local root="${1:?root required}"
+    rm -rf "$root/.lock"
+}
+
+# Allow sourcing without executing anything else.
+true

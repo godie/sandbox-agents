@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# tests/integration/01_executors_init.sh
+#
+# Validates that the static set of executor wrappers (sandbox-*) exists,
+# is executable, and references a known runner / target.
+#
+# This test does NOT spin up Docker — it only validates the contract that
+# every wrapper documented in README.md is on disk and resolves correctly.
+# That keeps the suite runnable in CI without Docker, while still catching
+# the most common breakage (missing wrapper or typo in RUNNER=...).
+set -uo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../lib/test-helpers.sh
+source "$SCRIPT_DIR/../lib/test-helpers.sh"
+
+EXPECTED_WRAPPERS=(
+    sandbox-claude
+    sandbox-codex
+    sandbox-copilot
+    sandbox-hermes
+    sandbox-jules
+    sandbox-ollama
+    sandbox-opencode
+    sandbox-qwen
+    sandbox-shell
+    sandbox-agent
+    sandbox-agents
+    sandbox-multiagent  # newly introduced
+)
+
+EXPECTED_RUNNERS=(opencode copilot hermes ollama claude jules qwen codex)
+
+test_wrapper_exists_and_executable() {
+    local name
+    for name in "${EXPECTED_WRAPPERS[@]}"; do
+        local path="$REPO_ROOT/bin/$name"
+        assert_file_exists "$path" "missing wrapper $name" || return 1
+        [[ -x "$path" ]] || fail "wrapper not executable: $path" || return 1
+    done
+}
+
+test_runner_dispatch_in_run_task() {
+    # Each runner referenced by a wrapper must have a matching run_<name>
+    # function in scripts/run-task.sh OR a case branch in the case statement.
+    local rt="$REPO_ROOT/scripts/run-task.sh"
+    assert_file_exists "$rt" || return 1
+    local runner
+    for runner in "${EXPECTED_RUNNERS[@]}"; do
+        if ! grep -Eq "^[[:space:]]*$runner( \||\)|\\|)" "$rt" \
+            && ! grep -Eq "^[[:space:]]*$runner[[:space:]]*\\|" "$rt"; then
+            fail "runner '$runner' has no case branch in run-task.sh" || return 1
+        fi
+    done
+}
+
+test_orchestrator_help_works() {
+    local out
+    out="$("$REPO_ROOT/scripts/multiagent-orchestrator.sh" --help 2>&1)" || return 1
+    assert_contains "$out" "Usage:"           || return 1
+    assert_contains "$out" "--mode="          || return 1
+    assert_contains "$out" "sequential"       || return 1
+    assert_contains "$out" "parallel"         || return 1
+}
+
+test_dockerfile_lists_required_tools() {
+    local df="$REPO_ROOT/Dockerfile"
+    assert_file_exists "$df" || return 1
+    local content
+    content="$(cat "$df")"
+    assert_contains "$content" "jq"           "Dockerfile must install jq"        || return 1
+    assert_contains "$content" "git"          "Dockerfile must install git"       || return 1
+    assert_contains "$content" "gh"           "Dockerfile must install gh"        || return 1
+    assert_contains "$content" "claude-code"  "Dockerfile must install claude"    || return 1
+    assert_contains "$content" "qwen-code"    "Dockerfile must install qwen-code" || return 1
+}
+
+test_known_runners_in_orchestrator() {
+    local out
+    out="$(grep 'KNOWN_RUNNERS=' "$REPO_ROOT/scripts/multiagent-orchestrator.sh" | head -1)"
+    local r
+    for r in "${EXPECTED_RUNNERS[@]}"; do
+        assert_contains "$out" "$r" "orchestrator missing runner '$r' in KNOWN_RUNNERS" || return 1
+    done
+}
+
+main() {
+    printf '\n=== 01: executor & container-init validation ===\n'
+    test_case "every documented wrapper exists and is executable" \
+        test_wrapper_exists_and_executable
+    test_case "every wrapper's runner is dispatched in run-task.sh" \
+        test_runner_dispatch_in_run_task
+    test_case "multiagent-orchestrator --help advertises both modes" \
+        test_orchestrator_help_works
+    test_case "Dockerfile installs core tools (jq, git, gh, claude, qwen)" \
+        test_dockerfile_lists_required_tools
+    test_case "orchestrator KNOWN_RUNNERS lists every documented runner" \
+        test_known_runners_in_orchestrator
+    test_summary
+}
+main "$@"
