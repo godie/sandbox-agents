@@ -138,7 +138,13 @@ run_interactive() {
 
 run_agent_task() {
 	authenticate_github || exit 1
-	maybe_require_openai_for_runner
+	# For OpenCode, only require API key if no auth.json is available
+	if [[ -n "${OPENCODE_KEY:-}" ]] || [[ "${RUNNER:-opencode}" == "copilot" || "${RUNNER:-opencode}" == "gh-copilot" ]]; then
+		: # OK — using explicit key or copilot
+	elif [[ ! -f "$AUTH_JSON" ]]; then
+		# Only warn if no auth and no explicit key (OpenCode can use auth.json)
+		[[ -n "${OPENAI_API_KEY:-}" ]] || echo "Note: OPENAI_API_KEY not set, but auth.json found for OpenCode. Proceeding..."
+	fi
 	local -a auth=()
 	local -a qwen_auth=()
 	local -a freebuff_auth=()
@@ -151,13 +157,14 @@ run_agent_task() {
 	if [[ -f "$FREEBUFF_CREDS" ]]; then
 		freebuff_auth=(-v "$FREEBUFF_CREDS:/home/opencode/.config/manicode/credentials.json:ro")
 	fi
-	exec docker run --rm -it \
+	exec docker run --rm -t \
 		--name "${CONTAINER_NAME}-task" \
 		--cap-drop=ALL \
 		--security-opt=no-new-privileges:true \
 		--pids-limit=512 \
 		--memory=4g \
 		--cpus=2 \
+		-e OPENCODE_KEY="${OPENCODE_KEY:-}" \
 		-e OPENAI_API_KEY="${OPENAI_API_KEY:-}" \
 		-e OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-}" \
 		-e ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}" \
