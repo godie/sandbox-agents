@@ -1,20 +1,31 @@
 #!/usr/bin/env bash
 # scripts/lib/handoff.sh
-# Filesystem-based message bus for multi-agent orchestration.
+# Filesystem-based handoff bus for multi-agent orchestration.
 #
 # Layout (all paths relative to $HANDOFF_ROOT, default .sandbox/handoff/<flow-id>):
 #   flow.json       — flow definition (read-only after creation)
-#   inbox/<step>.json   — message produced by orchestrator, consumed by agent step
-#   outbox/<step>.json  — message produced by agent step, consumed by orchestrator
+#   inbox/<step>.json   — audit record of the message handed to a step
+#   outbox/<step>.json  — result the orchestrator records for a step
 #   log/<step>.log      — full stdout/stderr capture of the step
 #   state.json          — incremental flow state (current step, statuses)
+#
+# IMPORTANT: the handoff root is NOT mounted into the agent container — only the
+# step workdir is (as /workspace). Agents never read inbox/ directly; the
+# orchestrator delivers upstream work by embedding outbox summaries in the step
+# prompt (see build_step_prompt in multiagent-orchestrator.sh). inbox/outbox are
+# the durable audit trail of that exchange, and handoff_receive is an operator /
+# test helper, not an agent API.
 #
 # Functions are intentionally small, side-effect-clear, and dependency-light:
 # only POSIX utilities + jq are required (jq is already in the sandbox image).
 #
 # All public functions log to stderr; stdout is reserved for return values
 # (paths, JSON) so callers can capture them safely.
-set -euo pipefail
+#
+# This file is sourced, so it must not touch the caller's shell options:
+# turning on -e/-u here would leak into scripts that do not expect them (and
+# would break a caller that inspects a failed handoff_* call). Entry points
+# such as multiagent-orchestrator.sh set their own options.
 
 # ---------------------------------------------------------------------------
 # logging helpers (always to stderr — keep stdout machine-readable)
@@ -34,6 +45,19 @@ handoff_require_jq() {
 }
 
 # ---------------------------------------------------------------------------
+# handoff_valid_flow_id <flow_id>
+# A flow id becomes a directory name and lands in JSON, so keep it boring:
+# start alphanumeric, then letters/digits/dot/underscore/dash only. No '/',
+# no '..', no quotes, no newlines.
+# ---------------------------------------------------------------------------
+handoff_valid_flow_id() {
+    local flow_id="${1:-}"
+    (( ${#flow_id} > 0 && ${#flow_id} <= 128 )) || return 1
+    [[ "$flow_id" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || return 1
+    return 0
+}
+
+# ---------------------------------------------------------------------------
 # handoff_init <flow_id> <root_dir>
 # Creates the directory layout for a new flow and prints the handoff root.
 # Idempotent: re-running for the same flow_id is a no-op (does not wipe).
@@ -41,13 +65,38 @@ handoff_require_jq() {
 handoff_init() {
     local flow_id="${1:?flow_id required}"
     local base_dir="${2:-.sandbox/handoff}"
+    if ! handoff_valid_flow_id "$flow_id"; then
+        handoff_err "invalid flow_id '$flow_id' (letters, digits, '.', '_', '-'; must start alphanumeric)"
+        return 1
+    fi
+    handoff_require_jq
     local root="$base_dir/$flow_id"
     mkdir -p "$root/inbox" "$root/outbox" "$root/log"
     if [[ ! -f "$root/state.json" ]]; then
-        printf '{"flow_id":"%s","status":"initialized","steps":{}}\n' "$flow_id" \
+        jq -n --arg id "$flow_id" '{flow_id:$id,status:"initialized",steps:{}}' \
             > "$root/state.json"
     fi
     printf '%s\n' "$root"
+}
+
+# ---------------------------------------------------------------------------
+# handoff_write_json <path> <json>
+# Validates with jq into a temp file next to the target and renames it into
+# place, so a concurrent reader never sees a half-written or invalid file.
+# ---------------------------------------------------------------------------
+handoff_write_json() {
+    local path="${1:?path required}"
+    local json="${2:?json required}"
+    handoff_require_jq
+    local tmp
+    tmp="$(mktemp "$path.XXXXXX")" || return 1
+    if printf '%s\n' "$json" | jq '.' > "$tmp" 2>/dev/null; then
+        mv "$tmp" "$path"
+        return 0
+    fi
+    rm -f "$tmp"
+    handoff_err "refusing to write malformed JSON to $path"
+    return 1
 }
 
 # ---------------------------------------------------------------------------
@@ -57,8 +106,7 @@ handoff_init() {
 handoff_write_flow() {
     local root="${1:?root required}"
     local payload="${2:?payload required}"
-    handoff_require_jq
-    printf '%s\n' "$payload" | jq '.' > "$root/flow.json"
+    handoff_write_json "$root/flow.json" "$payload"
 }
 
 # ---------------------------------------------------------------------------
@@ -71,14 +119,15 @@ handoff_send() {
     local root="${1:?root required}"
     local step_id="${2:?step_id required}"
     local message="${3:?message required}"
-    handoff_require_jq
-    printf '%s\n' "$message" | jq '.' > "$root/inbox/$step_id.json"
+    handoff_write_json "$root/inbox/$step_id.json" "$message" || return 1
     handoff_log "sent message to step '$step_id' at $root/inbox/$step_id.json"
 }
 
 # ---------------------------------------------------------------------------
 # handoff_receive <root> <step_id>
-# Prints the message destined for <step_id>, or returns non-zero if absent.
+# Prints the message recorded for <step_id>, or returns non-zero if absent.
+# Operator/debug helper and test seam: the orchestrator does not call it, and an
+# agent inside the container cannot (the handoff root is not mounted).
 # ---------------------------------------------------------------------------
 handoff_receive() {
     local root="${1:?root required}"
@@ -105,14 +154,18 @@ handoff_emit() {
     handoff_require_jq
     local ts
     ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    jq -n \
+    local payload
+    if ! payload="$(jq -n \
         --arg step  "$step_id" \
         --arg stat  "$status" \
         --arg sum   "$summary" \
         --arg ts    "$ts" \
         --argjson extra "$extra" \
-        '{step:$step,status:$stat,summary:$sum,timestamp:$ts,extra:$extra}' \
-        > "$root/outbox/$step_id.json"
+        '{step:$step,status:$stat,summary:$sum,timestamp:$ts,extra:$extra}')"; then
+        handoff_err "step '$step_id' produced invalid extra JSON"
+        return 1
+    fi
+    handoff_write_json "$root/outbox/$step_id.json" "$payload" || return 1
     handoff_log "step '$step_id' emitted status=$status"
 }
 
@@ -121,17 +174,26 @@ handoff_emit() {
 # Updates the cumulative state.json so a watcher can see progress without
 # scanning outbox/.
 # ---------------------------------------------------------------------------
+# NOTE: this is a read-modify-write on a file shared by every step, so it is
+# serialised with handoff_lock. Parallel flows were losing updates without it.
 handoff_set_state() {
     local root="${1:?root required}"
     local step_id="${2:?step_id required}"
     local status="${3:?status required}"
     handoff_require_jq
+    handoff_lock "$root" || return 1
     local tmp
-    tmp="$(mktemp "$root/state.json.XXXXXX")"
-    jq --arg step "$step_id" --arg status "$status" \
+    tmp="$(mktemp "$root/state.json.XXXXXX")" || { handoff_unlock "$root"; return 1; }
+    if ! jq --arg step "$step_id" --arg status "$status" \
         '.steps[$step] = $status | .updated_at = (now | todate)' \
-        "$root/state.json" > "$tmp"
+        "$root/state.json" > "$tmp"; then
+        rm -f "$tmp"
+        handoff_unlock "$root"
+        handoff_err "could not update state for step '$step_id'"
+        return 1
+    fi
     mv "$tmp" "$root/state.json"
+    handoff_unlock "$root"
 }
 
 # ---------------------------------------------------------------------------
@@ -154,7 +216,17 @@ handoff_lock() {
     local timeout="${2:-30}"
     local lock="$root/.lock"
     local waited=0
+    local owner
     while ! mkdir "$lock" 2>/dev/null; do
+        # Recover from a lock left behind by a killed process.
+        if [[ -f "$lock/pid" ]]; then
+            owner="$(cat "$lock/pid" 2>/dev/null || true)"
+            if [[ -n "$owner" ]] && ! kill -0 "$owner" 2>/dev/null; then
+                handoff_warn "removing stale lock held by dead pid $owner"
+                rm -rf "$lock"
+                continue
+            fi
+        fi
         if (( waited >= timeout )); then
             handoff_err "timeout acquiring lock at $lock"
             return 1
@@ -162,6 +234,8 @@ handoff_lock() {
         sleep 1
         waited=$(( waited + 1 ))
     done
+    printf '%s\n' "$$" > "$lock/pid" 2>/dev/null || true
+    return 0
 }
 
 handoff_unlock() {

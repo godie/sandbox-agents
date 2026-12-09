@@ -39,7 +39,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SANDBOX_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+# Overridable so tests can point the dispatcher at stub wrappers.
+SANDBOX_ROOT="${SANDBOX_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 
 # shellcheck source=lib/handoff.sh
 source "$SCRIPT_DIR/lib/handoff.sh"
@@ -63,9 +64,10 @@ Options:
 
 Exit codes:
   0   all steps succeeded
-  10  malformed flow
-  11  unknown runner
+  10  malformed flow (bad JSON, missing fields, invalid flow_id)
+  11  unknown or missing runner for a step
   12  step failure (one or more agents failed)
+  64  bad command line (unknown option, invalid --mode)
 EOF
 }
 
@@ -140,7 +142,7 @@ else
 fi
 
 # Validate minimum schema
-echo "$FLOW_JSON" | jq -e '
+printf '%s\n' "$FLOW_JSON" | jq -e '
     (.flow_id // empty) and
     (.agents | type == "array") and
     (.agents | length > 0) and
@@ -148,19 +150,51 @@ echo "$FLOW_JSON" | jq -e '
 ' >/dev/null || { handoff_err "flow JSON is missing required fields"; exit 10; }
 
 if [[ -z "$FLOW_ID" ]]; then
-    FLOW_ID="$(echo "$FLOW_JSON" | jq -r '.flow_id')"
+    FLOW_ID="$(printf '%s\n' "$FLOW_JSON" | jq -r '.flow_id')"
+fi
+
+# The flow id names a directory under HANDOFF_ROOT and is embedded in JSON, so
+# reject anything that is not a plain slug before touching the filesystem.
+if ! handoff_valid_flow_id "$FLOW_ID"; then
+    handoff_err "invalid flow_id '$FLOW_ID' (letters, digits, '.', '_', '-'; must start alphanumeric)"
+    exit 10
 fi
 
 # ---------------------------------------------------------------------------
 # initialise handoff bus
 # ---------------------------------------------------------------------------
-ROOT="$(handoff_init "$FLOW_ID" "$HANDOFF_BASE")"
+ROOT="$(handoff_init "$FLOW_ID" "$HANDOFF_BASE")" || {
+    handoff_err "could not initialise handoff root under '$HANDOFF_BASE'"
+    exit 10
+}
 handoff_write_flow "$ROOT" "$FLOW_JSON"
 handoff_log "flow '$FLOW_ID' initialised at $ROOT (mode=$MODE, dry_run=$DRY_RUN)"
 
+# mark_flow_status <status>
+# Writes a flow-level status under the same lock the steps use, so a status
+# change cannot race a step update. Terminal statuses also stamp a timestamp.
+mark_flow_status() {
+    local status="$1"
+    handoff_lock "$ROOT" || return 1
+    local tmp
+    tmp="$(mktemp "$ROOT/state.json.XXXXXX")" || { handoff_unlock "$ROOT"; return 1; }
+    if jq --arg s "$status" \
+        '.status=$s | .updated_at=(now|todate)
+         | if $s == "completed" then .completed_at=(now|todate) else . end
+         | if $s == "failed" then .failed_at=(now|todate) else . end' \
+        "$ROOT/state.json" > "$tmp"; then
+        mv "$tmp" "$ROOT/state.json"
+    else
+        rm -f "$tmp"
+        handoff_unlock "$ROOT"
+        handoff_err "could not set flow status '$status'"
+        return 1
+    fi
+    handoff_unlock "$ROOT"
+}
+
 # Mark flow as running.
-jq --arg s "running" '.status=$s' "$ROOT/state.json" > "$ROOT/state.json.tmp" \
-    && mv "$ROOT/state.json.tmp" "$ROOT/state.json"
+mark_flow_status running || true
 
 # ---------------------------------------------------------------------------
 # dispatch helpers
@@ -252,14 +286,18 @@ dispatch_step() {
 
 # Build the prompt that an agent step receives. Combines flow.task,
 # flow.context, agent.prompt, plus a digest of upstream outboxes.
+#
+# This concatenation IS the inter-step channel: the handoff root lives outside
+# the container, so inbox/<step>.json is written for the audit trail only and
+# agents cannot read it. Anything step N+1 must know has to land in this text.
 build_step_prompt() {
     local step_idx="$1"
     local step_id="$2"
     local agent_prompt="$3"
     local flow_task
-    flow_task="$(echo "$FLOW_JSON" | jq -r '.task // ""')"
+    flow_task="$(printf '%s\n' "$FLOW_JSON" | jq -r '.task // ""')"
     local flow_ctx
-    flow_ctx="$(echo "$FLOW_JSON" | jq -r '.context // ""')"
+    flow_ctx="$(printf '%s\n' "$FLOW_JSON" | jq -r '.context // ""')"
     local upstream=""
     if [[ "$MODE" == "sequential" && "$step_idx" -gt 0 ]]; then
         # Concatenate previous outbox summaries
@@ -283,14 +321,14 @@ build_step_prompt() {
 # ---------------------------------------------------------------------------
 run_sequential() {
     local count
-    count="$(echo "$FLOW_JSON" | jq -r '.agents | length')"
+    count="$(printf '%s\n' "$FLOW_JSON" | jq -r '.agents | length')"
     local i
     local fail=0
     for (( i=0; i<count; i++ )); do
         local id      runner prompt full_prompt
-        id="$(echo     "$FLOW_JSON" | jq -r ".agents[$i].id")"
-        runner="$(echo "$FLOW_JSON" | jq -r ".agents[$i].runner")"
-        prompt="$(echo "$FLOW_JSON" | jq -r ".agents[$i].prompt // .task")"
+        id="$(printf '%s\n' "$FLOW_JSON" | jq -r ".agents[$i].id")"
+        runner="$(printf '%s\n' "$FLOW_JSON" | jq -r ".agents[$i].runner")"
+        prompt="$(printf '%s\n' "$FLOW_JSON" | jq -r ".agents[$i].prompt // .task")"
         full_prompt="$(build_step_prompt "$i" "$id" "$prompt")"
         handoff_send "$ROOT" "$id" \
             "$(jq -n --arg p "$full_prompt" --arg r "$runner" '{prompt:$p,runner:$r}')"
@@ -305,25 +343,65 @@ run_sequential() {
 }
 
 # ---------------------------------------------------------------------------
+# git worktree helpers (parallel mode gives every step its own checkout)
+# ---------------------------------------------------------------------------
+
+# prepare_step_worktree <path>
+# Creates a real git worktree of the repo the orchestrator runs in, so the
+# agent it is mounted to actually sees a repository. Fails loudly instead of
+# handing out an empty directory.
+prepare_step_worktree() {
+    local path="$1"
+    local repo_root
+    repo_root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+    if [[ -z "$repo_root" ]]; then
+        handoff_err "parallel mode requires a git repository: $PWD is not inside one"
+        handoff_err "run the orchestrator from inside the repo the agents should edit"
+        return 1
+    fi
+    # Reuse-safe: drop whatever a previous run left at this path.
+    if [[ -e "$path" ]]; then
+        git -C "$repo_root" worktree remove --force "$path" 2>/dev/null || rm -rf "$path"
+    fi
+    mkdir -p "$(dirname "$path")"
+    git -C "$repo_root" worktree prune 2>/dev/null || true
+    if ! git -C "$repo_root" worktree add --detach --quiet "$path" HEAD 2>/dev/null; then
+        handoff_err "could not create git worktree at $path (from $repo_root)"
+        return 1
+    fi
+    handoff_log "worktree ready at $path (from $repo_root)"
+}
+
+# ---------------------------------------------------------------------------
 # parallel mode
 # ---------------------------------------------------------------------------
 run_parallel() {
     local count
-    count="$(echo "$FLOW_JSON" | jq -r '.agents | length')"
+    count="$(printf '%s\n' "$FLOW_JSON" | jq -r '.agents | length')"
     local i
     local pids=()
     local ids=()
+    local fail=0
+    local worktrees_created=0
     local work_base="$ROOT/work"
     mkdir -p "$work_base"
 
     for (( i=0; i<count; i++ )); do
         local id      runner prompt full_prompt workdir
-        id="$(echo     "$FLOW_JSON" | jq -r ".agents[$i].id")"
-        runner="$(echo "$FLOW_JSON" | jq -r ".agents[$i].runner")"
-        prompt="$(echo "$FLOW_JSON" | jq -r ".agents[$i].prompt // .task")"
+        id="$(printf '%s\n' "$FLOW_JSON" | jq -r ".agents[$i].id")"
+        runner="$(printf '%s\n' "$FLOW_JSON" | jq -r ".agents[$i].runner")"
+        prompt="$(printf '%s\n' "$FLOW_JSON" | jq -r ".agents[$i].prompt // .task")"
         full_prompt="$(build_step_prompt "$i" "$id" "$prompt")"
         workdir="$work_base/$id"
-        mkdir -p "$workdir"
+        if [[ "$DRY_RUN" == "1" ]]; then
+            mkdir -p "$workdir"
+        elif ! prepare_step_worktree "$workdir"; then
+            handoff_emit "$ROOT" "$id" "fail" "no worktree for step $id"
+            handoff_set_state "$ROOT" "$id" "fail"
+            fail=1
+            continue
+        fi
+        worktrees_created=$(( worktrees_created + 1 ))
         handoff_send "$ROOT" "$id" \
             "$(jq -n --arg p "$full_prompt" --arg r "$runner" --arg w "$workdir" \
                 '{prompt:$p,runner:$r,workdir:$w}')"
@@ -332,11 +410,10 @@ run_parallel() {
         (
             dispatch_step "$id" "$runner" "$full_prompt" "$workdir"
         ) &
-        pids+=($!)
+        pids+=("$!")
         ids+=("$id")
     done
 
-    local fail=0
     local idx
     for idx in "${!pids[@]}"; do
         local pid="${pids[$idx]}"
@@ -346,21 +423,30 @@ run_parallel() {
             fail=1
         fi
     done
+    if (( worktrees_created > 0 )); then
+        handoff_log "worktrees kept under $work_base (fan-in is the caller's job; 'git worktree prune' to clean)"
+    fi
     return $fail
 }
 
 # ---------------------------------------------------------------------------
 # main
 # ---------------------------------------------------------------------------
+rc=0
 case "$MODE" in
-    sequential) run_sequential || exit 12 ;;
-    parallel)   run_parallel   || exit 12 ;;
+    sequential) run_sequential || rc=$? ;;
+    parallel)   run_parallel   || rc=$? ;;
 esac
 
-# Mark flow as completed
-jq --arg s "completed" '.status=$s | .completed_at=(now|todate)' \
-    "$ROOT/state.json" > "$ROOT/state.json.tmp" \
-    && mv "$ROOT/state.json.tmp" "$ROOT/state.json"
+if (( rc == 0 )); then
+    mark_flow_status completed || true
+    handoff_log "flow '$FLOW_ID' completed; root=$ROOT"
+    printf '%s\n' "$ROOT"
+    exit 0
+fi
 
-handoff_log "flow '$FLOW_ID' completed; root=$ROOT"
-printf '%s\n' "$ROOT"
+# Terminal state matters: without it a watcher cannot tell a failed flow from
+# one that is still running.
+mark_flow_status failed || true
+handoff_err "flow '$FLOW_ID' failed (exit code $rc); state at $ROOT/state.json"
+exit 12

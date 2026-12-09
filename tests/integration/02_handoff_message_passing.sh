@@ -49,6 +49,27 @@ test_handoff_emit_writes_outbox() {
     assert_json_eq "$root/outbox/stepA.json" '.extra.runner' "claude"   || return 1
 }
 
+test_malformed_message_does_not_corrupt_bus() {
+    local tmp; tmp="$(mktempdir)"
+    local root
+    root="$(handoff_init "atomic" "$tmp")"
+    handoff_emit "$root" "stepA" "ok" "first" '{"n":1}' || return 1
+    local before
+    before="$(cat "$root/outbox/stepA.json")"
+
+    # A malformed payload must be rejected and leave the previous file intact.
+    if handoff_emit "$root" "stepA" "ok" "overwrite" "not-json" 2>/dev/null; then
+        fail "handoff_emit accepted malformed extra JSON"
+        return 1
+    fi
+    assert_eq "$before" "$(cat "$root/outbox/stepA.json")" "outbox was rewritten" || return 1
+
+    # No temp files may be left behind next to the message.
+    local leftovers
+    leftovers="$(find "$root/inbox" "$root/outbox" -name '*.json.*' | wc -l | tr -d ' ')"
+    assert_eq "0" "$leftovers" "temp files left in the bus" || return 1
+}
+
 test_handoff_lock_is_exclusive() {
     local tmp; tmp="$(mktempdir)"
     local root; root="$(handoff_init "locked" "$tmp")"
@@ -121,6 +142,54 @@ test_orchestrator_dryrun_parallel_fanout() {
     assert_json_eq "$root/state.json" '.status' "completed" || return 1
 }
 
+test_handoff_rejects_path_traversal_flow_id() {
+    local tmp; tmp="$(mktempdir)"
+    local outside="$tmp/../escaped-$$"
+    rm -rf "$outside"
+    if handoff_init "../../escaped-$$" "$tmp/base" 2>/dev/null; then
+        fail "handoff_init accepted a traversal flow_id"
+        return 1
+    fi
+    [[ ! -d "$outside" ]] || { fail "traversal flow_id created $outside"; rm -rf "$outside"; return 1; }
+    # A slug that is already strange-but-legal must still work.
+    local root
+    root="$(handoff_init "ok.flow_1-2" "$tmp/base")" || return 1
+    assert_eq "ok.flow_1-2" "$(jq -r '.flow_id' "$root/state.json")" "flow_id roundtrip" || return 1
+}
+
+test_orchestrator_rejects_bad_flow_id() {
+    local tmp; tmp="$(mktempdir)"
+    local flow="$tmp/flow.json"
+    printf '{"flow_id":"../pwn","task":"t","agents":[{"id":"s1","runner":"claude"}]}\n' > "$flow"
+    local rc=0
+    ( cd "$tmp" && "$ORCH" --flow="$flow" --handoff-root="$tmp/h" >/dev/null 2>&1 ) || rc=$?
+    assert_eq "10" "$rc" "orchestrator must exit 10 on a malformed flow id" || return 1
+    [[ ! -d "$tmp/pwn" ]] || { fail "orchestrator wrote outside the handoff root"; return 1; }
+}
+
+test_inbox_mirrors_dispatched_prompt() {
+    # Contract: the prompt an agent receives is exactly what the orchestrator
+    # recorded in inbox/<step>.json, and it carries the upstream summary
+    # (the handoff root itself is not mounted into the container).
+    local tmp; tmp="$(mktempdir)"
+    local root
+    root="$(
+        cd "$tmp" && \
+        DRY_RUN=1 "$ORCH" \
+            --task='mirror test' \
+            --agents=claude,opencode \
+            --mode=sequential \
+            --flow-id=mirror \
+            --handoff-root="$tmp/handoff" \
+            2>/dev/null | tail -1
+    )"
+    local recorded
+    recorded="$(jq -r '.prompt' "$root/inbox/step2.json")"
+    assert_contains "$recorded" "Step: step2"   || return 1
+    assert_contains "$recorded" "mirror test"   || return 1
+    assert_contains "$recorded" "step1" "upstream summary missing from prompt" || return 1
+}
+
 test_orchestrator_rejects_unknown_runner() {
     local tmp; tmp="$(mktempdir)"
     if (
@@ -161,12 +230,20 @@ main() {
         test_handoff_send_and_receive_roundtrip
     test_case "emit writes a well-formed outbox JSON" \
         test_handoff_emit_writes_outbox
+    test_case "a malformed message cannot corrupt the bus" \
+        test_malformed_message_does_not_corrupt_bus
     test_case "handoff_lock prevents concurrent lock acquisition" \
         test_handoff_lock_is_exclusive
     test_case "sequential dry-run pipeline produces inboxes & outboxes" \
         test_orchestrator_dryrun_sequential_pipeline
     test_case "parallel dry-run fan-out produces per-step worktrees" \
         test_orchestrator_dryrun_parallel_fanout
+    test_case "handoff_init rejects path-traversal flow ids" \
+        test_handoff_rejects_path_traversal_flow_id
+    test_case "orchestrator rejects a flow file with a bad flow_id" \
+        test_orchestrator_rejects_bad_flow_id
+    test_case "inbox mirrors the dispatched prompt (prompt is the channel)" \
+        test_inbox_mirrors_dispatched_prompt
     test_case "orchestrator rejects unknown runner" \
         test_orchestrator_rejects_unknown_runner
     test_case "orchestrator rejects invalid --mode" \
