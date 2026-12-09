@@ -141,13 +141,20 @@ else
     FLOW_JSON="$(build_flow_from_args)"
 fi
 
-# Validate minimum schema
+# Validate minimum schema. Step ids become path components (worktree, inbox,
+# outbox, log), so they follow the same slug rule as the flow id; a flow file
+# that says "../../x" must never reach the filesystem.
 printf '%s\n' "$FLOW_JSON" | jq -e '
     (.flow_id // empty) and
     (.agents | type == "array") and
     (.agents | length > 0) and
-    (.agents | all(.id and .runner))
-' >/dev/null || { handoff_err "flow JSON is missing required fields"; exit 10; }
+    (.agents | all(.id and .runner)) and
+    (.agents | all(.id | type == "string" and test("^[A-Za-z0-9][A-Za-z0-9._-]*$"))) and
+    (.agents | ([.[].id] | length) == ([.[].id] | unique | length))
+' >/dev/null || {
+    handoff_err "flow JSON is missing required fields, has a non-slug step id, or repeats an id"
+    exit 10
+}
 
 if [[ -z "$FLOW_ID" ]]; then
     FLOW_ID="$(printf '%s\n' "$FLOW_JSON" | jq -r '.flow_id')"
@@ -346,6 +353,23 @@ run_sequential() {
 # git worktree helpers (parallel mode gives every step its own checkout)
 # ---------------------------------------------------------------------------
 
+# worktree_owned_by_repo <repo_root> <path>
+# True only if <path> is a worktree registered for <repo_root>. Paths are
+# compared after resolving symlinks, because macOS reports /tmp as /private/tmp
+# in `git worktree list` while the caller may hold the /tmp form.
+worktree_owned_by_repo() {
+    local repo_root="$1"
+    local target="$2"
+    local want wt resolved
+    want="$(cd "$target" 2>/dev/null && pwd -P || printf '%s' "$target")"
+    while IFS= read -r wt; do
+        [[ -z "$wt" ]] && continue
+        resolved="$(cd "$wt" 2>/dev/null && pwd -P || printf '%s' "$wt")"
+        [[ "$resolved" == "$want" ]] && return 0
+    done < <(git -C "$repo_root" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+    return 1
+}
+
 # prepare_step_worktree <path>
 # Creates a real git worktree of the repo the orchestrator runs in, so the
 # agent it is mounted to actually sees a repository. Fails loudly instead of
@@ -359,9 +383,29 @@ prepare_step_worktree() {
         handoff_err "run the orchestrator from inside the repo the agents should edit"
         return 1
     fi
-    # Reuse-safe: drop whatever a previous run left at this path.
+    # Defence in depth: even with validated step ids, never act outside the
+    # handoff root, so a future change to the id rule cannot turn this into an
+    # arbitrary delete.
+    case "$path" in
+        "$ROOT"/*) : ;;
+        *)
+            handoff_err "refusing to prepare a worktree outside the handoff root: $path"
+            return 1
+            ;;
+    esac
+    if [[ "$path" =~ (^|/)\.\.(/|$) ]]; then
+        handoff_err "refusing to prepare a worktree with a traversing path: $path"
+        return 1
+    fi
+    # Reuse-safe: drop only a worktree this repository owns; never rm -rf a
+    # directory we did not create.
     if [[ -e "$path" ]]; then
-        git -C "$repo_root" worktree remove --force "$path" 2>/dev/null || rm -rf "$path"
+        if worktree_owned_by_repo "$repo_root" "$path"; then
+            git -C "$repo_root" worktree remove --force "$path" 2>/dev/null || true
+        else
+            handoff_err "refusing to remove $path: not a worktree of $repo_root"
+            return 1
+        fi
     fi
     mkdir -p "$(dirname "$path")"
     git -C "$repo_root" worktree prune 2>/dev/null || true
