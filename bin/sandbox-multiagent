@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# bin/sandbox-multiagent
+# Convenience wrapper that forwards to scripts/multiagent-orchestrator.sh.
+# Mirrors the style of sibling sandbox-* wrappers.
+set -euo pipefail
+
+SOURCE="${BASH_SOURCE[0]}"
+while [[ -L "$SOURCE" ]]; do
+    SOURCE="$(readlink "$SOURCE")"
+    [[ $SOURCE != /* ]] && SOURCE="$(dirname "$SOURCE")/$SOURCE"
+done
+SANDBOX_DIR="${SANDBOX_DIR:-$(cd "$(dirname "$SOURCE")/.." && pwd)}"
+
+exec "$SANDBOX_DIR/scripts/multiagent-orchestrator.sh" "$@"

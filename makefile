@@ -15,7 +15,7 @@ export IMAGE CONTAINER_NAME SSH_KEY GITHUB_TOKEN_FILE AUTH_JSON SANDBOX_ROOT
 INSTALL_DIR           ?= $(HOME)/.local/bin
 BIN_NAME              ?= sandbox-agents
 
-.PHONY: help check-docker build run shell freebuff agent-task agent-ui install uninstall lint
+.PHONY: help check-docker build run shell freebuff agent-task agent-ui install uninstall lint validate test
 
 .DEFAULT_GOAL := help
 
@@ -31,6 +31,8 @@ help:
 	@echo "  make agent-task     Tarea en una sola invocación (RUNNER=opencode|copilot)"
 	@echo "  make install        Instala el binario $(BIN_NAME) en $(INSTALL_DIR)"
 	@echo "  make uninstall      Elimina $(INSTALL_DIR)/$(BIN_NAME)"
+	@echo "  make validate       Ejecuta validate_multiagent.sh (suite de integración)"
+	@echo "  make test           Alias de make validate"
 	@echo ""
 	@echo "agent-task (desde el repo a editar):"
 	@echo "  make -f $(SANDBOX_ROOT)/makefile agent-task TASK='Tu tarea'"
@@ -104,3 +106,8 @@ uninstall:
 		echo "  Removed $$(basename $$f)"; \
 	done
 	@echo "All sandbox-* commands removed from $(INSTALL_DIR)"
+
+validate:
+	@"$(SANDBOX_ROOT)/validate_multiagent.sh"
+
+test: validate

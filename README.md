@@ -181,6 +181,7 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
 | `sandbox-freebuff` | Freebuff TUI (zero cost) | Open the Freebuff TUI inside the container |
 | `sandbox-agent` | Interactive menu | Interactive TTY menu |
 | `sandbox-shell` | Interactive shell | Interactive bash shell |
+| `sandbox-multiagent` | Multi-agent orchestrator | Run several agents sequentially or in parallel (see [Multi-Agent Orchestration](#multi-agent-orchestration)) |
 
 Each command uses a unique container name (with timestamp) allowing parallel execution on the same repo.
 
@@ -553,6 +554,63 @@ Update the table in this README.md with the new agent information.
 - Copilot models: see `copilot help` or [documentation](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference). OpenCode: `opencode models`.
 - `origin` must exist and the token/key must allow push and PRs if not using `SANDBOX_SKIP_*`.
 
+## Multi-Agent Orchestration
+
+`sandbox-agents` ships an orchestrator that chains several executors over
+the same task. Each step communicates with the next through a
+filesystem-based handoff bus under `.sandbox/handoff/<flow-id>/`.
+
+See [`docs/MULTIAGENT_AUDIT.md`](docs/MULTIAGENT_AUDIT.md) for the
+architectural rationale and the list of bottlenecks that motivated this
+design.
+
+### Quick start
+
+```bash
+# Sequential pipeline: claude plans, opencode implements, qwen reviews.
+sandbox-multiagent \
+  --task='Add CHANGELOG entry for new feature' \
+  --agents=claude,opencode,qwen \
+  --mode=sequential
+
+# Parallel fan-out: each agent works in its own .sandbox/handoff/<id>/work/<step>
+sandbox-multiagent \
+  --task='Triage open issues' \
+  --agents=claude,qwen \
+  --mode=parallel
+
+# Or describe the flow declaratively (see tests/fixtures/example-flow.json)
+sandbox-multiagent --flow=tests/fixtures/example-flow.json
+```
+
+The orchestrator writes the flow definition, all per-step inboxes/outboxes,
+and a `state.json` with cumulative progress under
+`.sandbox/handoff/<flow-id>/`.
+
+### Validating the integration
+
+A health-check script aggregates the integration test suite:
+
+```bash
+./validate_multiagent.sh             # human-readable report
+./validate_multiagent.sh --json      # machine-readable JSON
+./validate_multiagent.sh --suite=02  # run a single suite
+```
+
+Tests live under `tests/integration/` and cover:
+
+1. `01_executors_init` — every documented executor wrapper exists, is
+   executable, and is dispatchable from `run-task.sh`.
+2. `02_handoff_message_passing` — round-trip handoffs, locking, and the
+   sequential / parallel orchestrator modes (dry-run).
+3. `03_filesystem_persistence` — files written by step *N* survive for
+   step *N+1*, parallel steps work in isolated directories, failures
+   abort the flow.
+
+The suite uses a self-contained bash harness (no `bats`/Python deps), so
+it runs in CI without Docker. To exercise the real Docker dispatch use
+`MULTIAGENT_DISPATCH=` to override the per-step command.
+
 ## Project Structure
 
 | Path | Role |
@@ -563,6 +621,11 @@ Update the table in this README.md with the new agent information.
 | `bin/sandbox-common.sh` | Shared argument parser for all `sandbox-*` CLI wrappers |
 | `scripts/sandbox-docker.sh` | `docker run` host script: `run`, `agent-task`, `agent-ui` |
 | `scripts/run-task.sh` | Prompt assembly + executor execution |
+| `scripts/multiagent-orchestrator.sh` | Multi-agent flow driver (sequential / parallel) |
+| `scripts/lib/handoff.sh` | Filesystem-based handoff bus library |
+| `tests/integration/` | Bash integration test suite |
+| `validate_multiagent.sh` | Health-check entrypoint for the multi-agent layer |
+| `docs/MULTIAGENT_AUDIT.md` | Code-review notes and architectural rationale |
 | `makefile` | `build`, `run`, `agent-ui`, `agent-task` targets |
 | `.cursor/skills/sandbox-git-agent-workflow/` | Git/PR workflow skill |
 
