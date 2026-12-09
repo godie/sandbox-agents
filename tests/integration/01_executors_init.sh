@@ -46,8 +46,8 @@ test_runner_dispatch_in_run_task() {
     assert_file_exists "$rt" || return 1
     local runner
     for runner in "${EXPECTED_RUNNERS[@]}"; do
-        if ! grep -Eq "^[[:space:]]*$runner( \||\)|\\|)" "$rt" \
-            && ! grep -Eq "^[[:space:]]*$runner[[:space:]]*\\|" "$rt"; then
+        if ! grep -Eq "^[[:space:]]*${runner}( \||\)|\\|)" "$rt" \
+            && ! grep -Eq "^[[:space:]]*${runner}[[:space:]]*\\|" "$rt"; then
             fail "runner '$runner' has no case branch in run-task.sh" || return 1
         fi
     done

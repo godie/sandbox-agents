@@ -19,6 +19,7 @@ Cada fix va en su propio commit; el orden es por severidad.
 | L2 | low | `scripts/multiagent-orchestrator.sh:145,160,166,253,344` | `echo "$FLOW_JSON" \| jq` en vez de `printf '%s'`. | fixed |
 | L3 | low | `scripts/multiagent-orchestrator.sh:334` | `pids+=($!)` sin comillas (SC2206). | fixed |
 | L4 | low | `scripts/multiagent-orchestrator.sh:78` | `exit 64` no está en los exit codes documentados (10/11/12). | fixed |
+| L6 | low | `tests/integration/01:49` | ShellCheck SC1087 (error): `$runner(...)` se lee como indexación de array; faltan llaves. Detectado al pasar el linter al cerrar los fixes. | fixed |
 | L5 | low | `validate_multiagent.sh:193` | `printf '%-40s %b%-6s%b %ss\n'` pasa un label ya coloreado a `%b`/`%s` → columna STATUS desalineada. | fixed |
 
 ## Descartados tras verificar
