@@ -49,6 +49,27 @@ test_handoff_emit_writes_outbox() {
     assert_json_eq "$root/outbox/stepA.json" '.extra.runner' "claude"   || return 1
 }
 
+test_malformed_message_does_not_corrupt_bus() {
+    local tmp; tmp="$(mktempdir)"
+    local root
+    root="$(handoff_init "atomic" "$tmp")"
+    handoff_emit "$root" "stepA" "ok" "first" '{"n":1}' || return 1
+    local before
+    before="$(cat "$root/outbox/stepA.json")"
+
+    # A malformed payload must be rejected and leave the previous file intact.
+    if handoff_emit "$root" "stepA" "ok" "overwrite" "not-json" 2>/dev/null; then
+        fail "handoff_emit accepted malformed extra JSON"
+        return 1
+    fi
+    assert_eq "$before" "$(cat "$root/outbox/stepA.json")" "outbox was rewritten" || return 1
+
+    # No temp files may be left behind next to the message.
+    local leftovers
+    leftovers="$(find "$root/inbox" "$root/outbox" -name '*.json.*' | wc -l | tr -d ' ')"
+    assert_eq "0" "$leftovers" "temp files left in the bus" || return 1
+}
+
 test_handoff_lock_is_exclusive() {
     local tmp; tmp="$(mktempdir)"
     local root; root="$(handoff_init "locked" "$tmp")"
@@ -186,6 +207,8 @@ main() {
         test_handoff_send_and_receive_roundtrip
     test_case "emit writes a well-formed outbox JSON" \
         test_handoff_emit_writes_outbox
+    test_case "a malformed message cannot corrupt the bus" \
+        test_malformed_message_does_not_corrupt_bus
     test_case "handoff_lock prevents concurrent lock acquisition" \
         test_handoff_lock_is_exclusive
     test_case "sequential dry-run pipeline produces inboxes & outboxes" \

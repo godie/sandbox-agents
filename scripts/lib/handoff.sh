@@ -69,14 +69,33 @@ handoff_init() {
 }
 
 # ---------------------------------------------------------------------------
+# handoff_write_json <path> <json>
+# Validates with jq into a temp file next to the target and renames it into
+# place, so a concurrent reader never sees a half-written or invalid file.
+# ---------------------------------------------------------------------------
+handoff_write_json() {
+    local path="${1:?path required}"
+    local json="${2:?json required}"
+    handoff_require_jq
+    local tmp
+    tmp="$(mktemp "$path.XXXXXX")" || return 1
+    if printf '%s\n' "$json" | jq '.' > "$tmp" 2>/dev/null; then
+        mv "$tmp" "$path"
+        return 0
+    fi
+    rm -f "$tmp"
+    handoff_err "refusing to write malformed JSON to $path"
+    return 1
+}
+
+# ---------------------------------------------------------------------------
 # handoff_write_flow <root> <flow_json>
 # Persists the canonical flow definition (used by orchestrator + auditors).
 # ---------------------------------------------------------------------------
 handoff_write_flow() {
     local root="${1:?root required}"
     local payload="${2:?payload required}"
-    handoff_require_jq
-    printf '%s\n' "$payload" | jq '.' > "$root/flow.json"
+    handoff_write_json "$root/flow.json" "$payload"
 }
 
 # ---------------------------------------------------------------------------
@@ -89,8 +108,7 @@ handoff_send() {
     local root="${1:?root required}"
     local step_id="${2:?step_id required}"
     local message="${3:?message required}"
-    handoff_require_jq
-    printf '%s\n' "$message" | jq '.' > "$root/inbox/$step_id.json"
+    handoff_write_json "$root/inbox/$step_id.json" "$message" || return 1
     handoff_log "sent message to step '$step_id' at $root/inbox/$step_id.json"
 }
 
@@ -123,14 +141,18 @@ handoff_emit() {
     handoff_require_jq
     local ts
     ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    jq -n \
+    local payload
+    if ! payload="$(jq -n \
         --arg step  "$step_id" \
         --arg stat  "$status" \
         --arg sum   "$summary" \
         --arg ts    "$ts" \
         --argjson extra "$extra" \
-        '{step:$step,status:$stat,summary:$sum,timestamp:$ts,extra:$extra}' \
-        > "$root/outbox/$step_id.json"
+        '{step:$step,status:$stat,summary:$sum,timestamp:$ts,extra:$extra}')"; then
+        handoff_err "step '$step_id' produced invalid extra JSON"
+        return 1
+    fi
+    handoff_write_json "$root/outbox/$step_id.json" "$payload" || return 1
     handoff_log "step '$step_id' emitted status=$status"
 }
 
