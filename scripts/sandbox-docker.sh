@@ -3,6 +3,16 @@
 set -euo pipefail
 
 SANDBOX_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+# Auto-load persisted config from installer
+SANDBOX_ENV_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/sandbox-agents/env"
+if [[ -f "$SANDBOX_ENV_FILE" ]]; then
+	set -a
+	# shellcheck source=/dev/null
+	source "$SANDBOX_ENV_FILE"
+	set +a
+fi
+
 WORKSPACE="${WORKSPACE:-$(pwd)}"
 WORKSPACE="$(cd "$WORKSPACE" && pwd)"
 
@@ -15,6 +25,7 @@ fi
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/id_rsa}"
 AUTH_JSON="${AUTH_JSON:-$HOME/.local/share/opencode/auth.json}"
 QWEN_AUTH_DIR="${QWEN_AUTH_DIR:-$HOME/.qwen}"
+FREEBUFF_CREDS="${FREEBUFF_CREDS:-$HOME/.config/manicode/credentials.json}"
 
 SCRIPTS_VOL=(-v "$SANDBOX_ROOT/scripts:/opt/sandbox/scripts:ro")
 
@@ -74,6 +85,7 @@ run_interactive() {
 	authenticate_github || exit 1
 	local -a auth=()
 	local -a qwen_auth=()
+	local -a freebuff_auth=()
 	local -a cmd=("$@")
 	if [[ ${#cmd[@]} -eq 0 ]]; then
 		cmd=(bash)
@@ -83,6 +95,9 @@ run_interactive() {
 	fi
 	if [[ -d "$QWEN_AUTH_DIR" ]]; then
 		qwen_auth=(-v "$QWEN_AUTH_DIR:/home/opencode/.qwen:ro")
+	fi
+	if [[ -f "$FREEBUFF_CREDS" ]]; then
+		freebuff_auth=(-v "$FREEBUFF_CREDS:/home/opencode/.config/manicode/credentials.json:ro")
 	fi
 	exec docker run --rm -it \
 		--name "$CONTAINER_NAME" \
@@ -107,6 +122,7 @@ run_interactive() {
 		-e GH_TOKEN="$RESOLVED_GITHUB_TOKEN" \
 		"${auth[@]}" \
 		"${qwen_auth[@]}" \
+		"${freebuff_auth[@]}" \
 		"${SCRIPTS_VOL[@]}" \
 		-v "$WORKSPACE:/workspace" \
 		-w /workspace \
@@ -116,22 +132,33 @@ run_interactive() {
 
 run_agent_task() {
 	authenticate_github || exit 1
-	maybe_require_openai_for_runner
+	# For OpenCode, only warn if there is neither a key nor a mounted auth.json.
+	if [[ -n "${OPENCODE_KEY:-}" ]] || [[ "${RUNNER:-opencode}" == "copilot" || "${RUNNER:-opencode}" == "gh-copilot" ]]; then
+		: # OK — using explicit key or copilot
+	elif [[ ! -f "$AUTH_JSON" && -z "${OPENAI_API_KEY:-}" ]]; then
+		echo "Warning: no OPENAI_API_KEY and no OpenCode auth.json. OpenCode may fail;" >&2
+		echo "         export OPENAI_API_KEY or run 'opencode auth login' on the host." >&2
+	fi
 	local -a auth=()
 	local -a qwen_auth=()
+	local -a freebuff_auth=()
 	if [[ -f "$AUTH_JSON" ]]; then
 		auth=(-v "$AUTH_JSON:/home/opencode/.local/share/opencode/auth.json:ro")
 	fi
 	if [[ -d "$QWEN_AUTH_DIR" ]]; then
 		qwen_auth=(-v "$QWEN_AUTH_DIR:/home/opencode/.qwen:ro")
 	fi
-	exec docker run --rm -it \
+	if [[ -f "$FREEBUFF_CREDS" ]]; then
+		freebuff_auth=(-v "$FREEBUFF_CREDS:/home/opencode/.config/manicode/credentials.json:ro")
+	fi
+	exec docker run --rm -t \
 		--name "${CONTAINER_NAME}-task" \
 		--cap-drop=ALL \
 		--security-opt=no-new-privileges:true \
 		--pids-limit=512 \
 		--memory=4g \
 		--cpus=2 \
+		-e OPENCODE_KEY="${OPENCODE_KEY:-}" \
 		-e OPENAI_API_KEY="${OPENAI_API_KEY:-}" \
 		-e OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-}" \
 		-e ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}" \
@@ -155,6 +182,7 @@ run_agent_task() {
 		-e COPILOT_MODEL="${COPILOT_MODEL:-}" \
 		"${auth[@]}" \
 		"${qwen_auth[@]}" \
+		"${freebuff_auth[@]}" \
 		"${SCRIPTS_VOL[@]}" \
 		-v "$WORKSPACE:/workspace" \
 		-w /workspace \
@@ -166,11 +194,15 @@ run_agent_ui() {
 	authenticate_github || exit 1
 	local -a auth=()
 	local -a qwen_auth=()
+	local -a freebuff_auth=()
 	if [[ -f "$AUTH_JSON" ]]; then
 		auth=(-v "$AUTH_JSON:/home/opencode/.local/share/opencode/auth.json:ro")
 	fi
 	if [[ -d "$QWEN_AUTH_DIR" ]]; then
 		qwen_auth=(-v "$QWEN_AUTH_DIR:/home/opencode/.qwen:ro")
+	fi
+	if [[ -f "$FREEBUFF_CREDS" ]]; then
+		freebuff_auth=(-v "$FREEBUFF_CREDS:/home/opencode/.config/manicode/credentials.json:ro")
 	fi
 	exec docker run --rm -it \
 		--name "${CONTAINER_NAME}-ui" \
@@ -194,6 +226,7 @@ run_agent_ui() {
 		-e GH_TOKEN="$RESOLVED_GITHUB_TOKEN" \
 		"${auth[@]}" \
 		"${qwen_auth[@]}" \
+		"${freebuff_auth[@]}" \
 		"${SCRIPTS_VOL[@]}" \
 		-v "$WORKSPACE:/workspace" \
 		-w /workspace \
@@ -208,7 +241,7 @@ usage() {
 	echo "  agent-ui    Menú: ejecutor, modelo, tarea, rama/PR"
 	echo ""
 	echo "Token (host): GITHUB_TOKEN → gh auth token → GITHUB_TOKEN_FILE"
-	echo "Variables útiles: WORKSPACE, IMAGE, GITHUB_TOKEN_FILE, SSH_KEY, AUTH_JSON"
+	echo "Variables útiles: WORKSPACE, IMAGE, GITHUB_TOKEN_FILE, SSH_KEY, AUTH_JSON, FREEBUFF_CREDS"
 }
 
 main() {

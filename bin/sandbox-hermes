@@ -8,11 +8,20 @@ while [[ -L "$SOURCE" ]]; do
     [[ $SOURCE != /* ]] && SOURCE="$(dirname "$SOURCE")/$SOURCE"
 done
 SANDBOX_DIR="${SANDBOX_DIR:-$(cd "$(dirname "$SOURCE")/.." && pwd)}"
-WORKSPACE="${1:-$(pwd)}"
+
+# shellcheck source=sandbox-common.sh
+source "$SANDBOX_DIR/bin/sandbox-common.sh"
+sandbox_parse_agent_args hermes "$@"
+
 TIMESTAMP=$(date +%s)
 
-exec make -f "$SANDBOX_DIR/makefile" \
-  WORKSPACE="$WORKSPACE" \
-  CONTAINER_NAME="sandbox-hermes-$TIMESTAMP" \
-  RUNNER=hermes \
-  agent-task
+make_args=(
+  WORKSPACE="$WORKSPACE"
+  CONTAINER_NAME="sandbox-hermes-$TIMESTAMP"
+  RUNNER=hermes
+  TASK="$TASK"
+)
+[[ -n "${MODEL:-}" ]] && make_args+=(SANDBOX_MODEL="$MODEL")
+[[ -n "${CONTEXT:-}" ]] && make_args+=(CONTEXT="$CONTEXT")
+
+exec make -f "$SANDBOX_DIR/makefile" "${make_args[@]}" agent-task
