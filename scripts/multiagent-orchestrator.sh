@@ -141,7 +141,7 @@ else
 fi
 
 # Validate minimum schema
-echo "$FLOW_JSON" | jq -e '
+printf '%s\n' "$FLOW_JSON" | jq -e '
     (.flow_id // empty) and
     (.agents | type == "array") and
     (.agents | length > 0) and
@@ -149,7 +149,7 @@ echo "$FLOW_JSON" | jq -e '
 ' >/dev/null || { handoff_err "flow JSON is missing required fields"; exit 10; }
 
 if [[ -z "$FLOW_ID" ]]; then
-    FLOW_ID="$(echo "$FLOW_JSON" | jq -r '.flow_id')"
+    FLOW_ID="$(printf '%s\n' "$FLOW_JSON" | jq -r '.flow_id')"
 fi
 
 # The flow id names a directory under HANDOFF_ROOT and is embedded in JSON, so
@@ -294,9 +294,9 @@ build_step_prompt() {
     local step_id="$2"
     local agent_prompt="$3"
     local flow_task
-    flow_task="$(echo "$FLOW_JSON" | jq -r '.task // ""')"
+    flow_task="$(printf '%s\n' "$FLOW_JSON" | jq -r '.task // ""')"
     local flow_ctx
-    flow_ctx="$(echo "$FLOW_JSON" | jq -r '.context // ""')"
+    flow_ctx="$(printf '%s\n' "$FLOW_JSON" | jq -r '.context // ""')"
     local upstream=""
     if [[ "$MODE" == "sequential" && "$step_idx" -gt 0 ]]; then
         # Concatenate previous outbox summaries
@@ -320,14 +320,14 @@ build_step_prompt() {
 # ---------------------------------------------------------------------------
 run_sequential() {
     local count
-    count="$(echo "$FLOW_JSON" | jq -r '.agents | length')"
+    count="$(printf '%s\n' "$FLOW_JSON" | jq -r '.agents | length')"
     local i
     local fail=0
     for (( i=0; i<count; i++ )); do
         local id      runner prompt full_prompt
-        id="$(echo     "$FLOW_JSON" | jq -r ".agents[$i].id")"
-        runner="$(echo "$FLOW_JSON" | jq -r ".agents[$i].runner")"
-        prompt="$(echo "$FLOW_JSON" | jq -r ".agents[$i].prompt // .task")"
+        id="$(printf '%s\n' "$FLOW_JSON" | jq -r ".agents[$i].id")"
+        runner="$(printf '%s\n' "$FLOW_JSON" | jq -r ".agents[$i].runner")"
+        prompt="$(printf '%s\n' "$FLOW_JSON" | jq -r ".agents[$i].prompt // .task")"
         full_prompt="$(build_step_prompt "$i" "$id" "$prompt")"
         handoff_send "$ROOT" "$id" \
             "$(jq -n --arg p "$full_prompt" --arg r "$runner" '{prompt:$p,runner:$r}')"
@@ -376,7 +376,7 @@ prepare_step_worktree() {
 # ---------------------------------------------------------------------------
 run_parallel() {
     local count
-    count="$(echo "$FLOW_JSON" | jq -r '.agents | length')"
+    count="$(printf '%s\n' "$FLOW_JSON" | jq -r '.agents | length')"
     local i
     local pids=()
     local ids=()
@@ -387,9 +387,9 @@ run_parallel() {
 
     for (( i=0; i<count; i++ )); do
         local id      runner prompt full_prompt workdir
-        id="$(echo     "$FLOW_JSON" | jq -r ".agents[$i].id")"
-        runner="$(echo "$FLOW_JSON" | jq -r ".agents[$i].runner")"
-        prompt="$(echo "$FLOW_JSON" | jq -r ".agents[$i].prompt // .task")"
+        id="$(printf '%s\n' "$FLOW_JSON" | jq -r ".agents[$i].id")"
+        runner="$(printf '%s\n' "$FLOW_JSON" | jq -r ".agents[$i].runner")"
+        prompt="$(printf '%s\n' "$FLOW_JSON" | jq -r ".agents[$i].prompt // .task")"
         full_prompt="$(build_step_prompt "$i" "$id" "$prompt")"
         workdir="$work_base/$id"
         if [[ "$DRY_RUN" == "1" ]]; then
