@@ -250,6 +250,69 @@ FAKE
     assert_json_eq "$root/state.json" '.steps.step8' "ok" || return 1
 }
 
+test_real_wrapper_branch_is_used_when_no_dispatch_override() {
+    # The untested branch: no MULTIAGENT_DISPATCH, so step_dispatch_real calls
+    # bin/sandbox-<runner> with the step workdir. Stub wrappers stand in for the
+    # real ones (no Docker), and each records the git state of what it got.
+    local tmp; tmp="$(mktempdir)"
+    local fixtures="$tmp/fixtures"
+    mkdir -p "$fixtures/bin"
+
+    local runner
+    for runner in claude opencode; do
+        cat >"$fixtures/bin/sandbox-$runner" <<'STUB'
+#!/usr/bin/env bash
+# stub wrapper: records the workspace it was handed, like the real ones mount it
+workdir="$1"
+out="${STEP_RECORD_DIR:?}/$(basename "$0").record"
+if git -C "$workdir" rev-parse --git-dir >/dev/null 2>&1; then
+    echo "git-repo $workdir" > "$out"
+else
+    echo "not-a-repo $workdir" > "$out"
+    exit 1
+fi
+STUB
+        chmod +x "$fixtures/bin/sandbox-$runner"
+    done
+
+    local repo="$tmp/repo"
+    mkdir -p "$repo"
+    (
+        cd "$repo" || exit 1
+        git init -q .
+        git config user.email "test@example.com"
+        git config user.name "sandbox tests"
+        : > README.md
+        git add README.md
+        git commit -qm "init"
+    ) || { fail "could not prepare git repo"; return 1; }
+
+    local records="$tmp/records"
+    mkdir -p "$records"
+
+    local root
+    root="$(
+        cd "$repo" && \
+        SANDBOX_ROOT="$fixtures" \
+        STEP_RECORD_DIR="$records" \
+        "$ORCH" \
+            --task='wrapper branch' \
+            --agents=claude,opencode \
+            --mode=parallel \
+            --flow-id=wrapper-branch \
+            --handoff-root="$tmp/handoff" \
+            2>/dev/null | tail -1
+    )"
+
+    assert_file_exists "$records/sandbox-claude.record" || return 1
+    assert_file_exists "$records/sandbox-opencode.record" || return 1
+    local rec
+    rec="$(cat "$records/sandbox-claude.record")"
+    assert_contains "$rec" "git-repo" "wrapper got a non-repo workdir" || return 1
+    assert_json_eq "$root/outbox/step1.json" '.status' "ok" || return 1
+    assert_json_eq "$root/state.json" '.status' "completed" || return 1
+}
+
 main() {
     printf '\n=== 03: filesystem persistence ===\n'
     test_case "files written by step N persist for step N+1" \
@@ -260,6 +323,8 @@ main() {
         test_logs_are_captured_per_step
     test_case "a failed step aborts the sequential flow" \
         test_failed_step_aborts_sequential_flow
+    test_case "real wrapper branch gets a git workdir" \
+        test_real_wrapper_branch_is_used_when_no_dispatch_override
     test_case "state.json records every parallel step (no lost updates)" \
         test_state_json_records_every_parallel_step
     test_case "state.json is incrementally updated per step" \

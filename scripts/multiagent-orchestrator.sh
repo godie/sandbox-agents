@@ -39,7 +39,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SANDBOX_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+# Overridable so tests can point the dispatcher at stub wrappers.
+SANDBOX_ROOT="${SANDBOX_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 
 # shellcheck source=lib/handoff.sh
 source "$SCRIPT_DIR/lib/handoff.sh"
