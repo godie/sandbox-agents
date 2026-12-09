@@ -185,12 +185,15 @@ else
     printf '%-40s %-6s %s\n' "SUITE" "STATUS" "DURATION"
     for i in "${!SUITE_NAMES[@]}"; do
         local_rc="${SUITE_RC[$i]}"
+        # Colour the label separately from the padding: putting the escape
+        # codes inside the formatted field shifted the STATUS column.
         if (( local_rc == 0 )); then
-            label="${C_OK}OK${C_RST}"
+            label_color="$C_OK"; label_text="OK"
         else
-            label="${C_BAD}FAIL${C_RST}"
+            label_color="$C_BAD"; label_text="FAIL"
         fi
-        printf '%-40s %b%-6s%b %ss\n' "${SUITE_NAMES[$i]}" "" "$label" "" "${SUITE_DURATIONS[$i]}"
+        printf '%-40s %s%-6s%s %ss\n' \
+            "${SUITE_NAMES[$i]}" "$label_color" "$label_text" "$C_RST" "${SUITE_DURATIONS[$i]}"
     done
     printf '\ntotal=%d  passed=%s%d%s  failed=%s%d%s  duration=%ss\n' \
         "$total" "$C_OK" "$passed" "$C_RST" \
