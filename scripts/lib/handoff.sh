@@ -21,7 +21,11 @@
 #
 # All public functions log to stderr; stdout is reserved for return values
 # (paths, JSON) so callers can capture them safely.
-set -euo pipefail
+#
+# This file is sourced, so it must not touch the caller's shell options:
+# turning on -e/-u here would leak into scripts that do not expect them (and
+# would break a caller that inspects a failed handoff_* call). Entry points
+# such as multiagent-orchestrator.sh set their own options.
 
 # ---------------------------------------------------------------------------
 # logging helpers (always to stderr — keep stdout machine-readable)
