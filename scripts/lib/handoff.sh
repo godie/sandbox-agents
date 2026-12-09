@@ -139,17 +139,26 @@ handoff_emit() {
 # Updates the cumulative state.json so a watcher can see progress without
 # scanning outbox/.
 # ---------------------------------------------------------------------------
+# NOTE: this is a read-modify-write on a file shared by every step, so it is
+# serialised with handoff_lock. Parallel flows were losing updates without it.
 handoff_set_state() {
     local root="${1:?root required}"
     local step_id="${2:?step_id required}"
     local status="${3:?status required}"
     handoff_require_jq
+    handoff_lock "$root" || return 1
     local tmp
-    tmp="$(mktemp "$root/state.json.XXXXXX")"
-    jq --arg step "$step_id" --arg status "$status" \
+    tmp="$(mktemp "$root/state.json.XXXXXX")" || { handoff_unlock "$root"; return 1; }
+    if ! jq --arg step "$step_id" --arg status "$status" \
         '.steps[$step] = $status | .updated_at = (now | todate)' \
-        "$root/state.json" > "$tmp"
+        "$root/state.json" > "$tmp"; then
+        rm -f "$tmp"
+        handoff_unlock "$root"
+        handoff_err "could not update state for step '$step_id'"
+        return 1
+    fi
     mv "$tmp" "$root/state.json"
+    handoff_unlock "$root"
 }
 
 # ---------------------------------------------------------------------------
@@ -172,7 +181,17 @@ handoff_lock() {
     local timeout="${2:-30}"
     local lock="$root/.lock"
     local waited=0
+    local owner
     while ! mkdir "$lock" 2>/dev/null; do
+        # Recover from a lock left behind by a killed process.
+        if [[ -f "$lock/pid" ]]; then
+            owner="$(cat "$lock/pid" 2>/dev/null || true)"
+            if [[ -n "$owner" ]] && ! kill -0 "$owner" 2>/dev/null; then
+                handoff_warn "removing stale lock held by dead pid $owner"
+                rm -rf "$lock"
+                continue
+            fi
+        fi
         if (( waited >= timeout )); then
             handoff_err "timeout acquiring lock at $lock"
             return 1
@@ -180,6 +199,8 @@ handoff_lock() {
         sleep 1
         waited=$(( waited + 1 ))
     done
+    printf '%s\n' "$$" > "$lock/pid" 2>/dev/null || true
+    return 0
 }
 
 handoff_unlock() {

@@ -203,6 +203,49 @@ test_state_json_is_incrementally_updated() {
     assert_json_eq "$root/state.json" '.status'      "completed" || return 1
 }
 
+test_state_json_records_every_parallel_step() {
+    local tmp; tmp="$(mktempdir)"
+    # Every step finishes at roughly the same moment: state.json used to lose
+    # updates here because the read-modify-write was not serialised.
+    local fake="$tmp/slow-agent.sh"
+    cat >"$fake" <<'FAKE'
+#!/usr/bin/env bash
+sleep 0.4
+echo "done $STEP_ID"
+FAKE
+    chmod +x "$fake"
+
+    local repo="$tmp/repo"
+    mkdir -p "$repo"
+    (
+        cd "$repo" || exit 1
+        git init -q .
+        git config user.email "test@example.com"
+        git config user.name "sandbox tests"
+        : > README.md
+        git add README.md
+        git commit -qm "init"
+    ) || { fail "could not prepare git repo"; return 1; }
+
+    local root
+    root="$(
+        cd "$repo" && \
+        MULTIAGENT_DISPATCH="bash $fake" \
+        "$ORCH" \
+            --task='state race' \
+            --agents=claude,opencode,qwen,codex,copilot,hermes,jules,ollama \
+            --mode=parallel \
+            --flow-id=state-race \
+            --handoff-root="$tmp/handoff" \
+            2>/dev/null | tail -1
+    )"
+
+    local recorded
+    recorded="$(jq -r '.steps | keys | length' "$root/state.json")"
+    assert_eq "8" "$recorded" "state.json must record all 8 parallel steps" || return 1
+    assert_json_eq "$root/state.json" '.steps.step8' "ok" || return 1
+}
+
 main() {
     printf '\n=== 03: filesystem persistence ===\n'
     test_case "files written by step N persist for step N+1" \
@@ -213,6 +256,8 @@ main() {
         test_logs_are_captured_per_step
     test_case "a failed step aborts the sequential flow" \
         test_failed_step_aborts_sequential_flow
+    test_case "state.json records every parallel step (no lost updates)" \
+        test_state_json_records_every_parallel_step
     test_case "state.json is incrementally updated per step" \
         test_state_json_is_incrementally_updated
     test_summary
