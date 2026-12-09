@@ -69,9 +69,22 @@ test_parallel_steps_have_isolated_worktrees() {
     local fake="$tmp/fake-agent.sh"
     make_fake_agent "$fake"
 
+    # Parallel mode needs a repository: each step gets a real git worktree.
+    local repo="$tmp/repo"
+    mkdir -p "$repo"
+    (
+        cd "$repo" || exit 1
+        git init -q .
+        git config user.email "test@example.com"
+        git config user.name "sandbox tests"
+        : > README.md
+        git add README.md
+        git commit -qm "init"
+    ) || { fail "could not prepare git repo for parallel test"; return 1; }
+
     local root
     root="$(
-        cd "$tmp" && \
+        cd "$repo" && \
         MULTIAGENT_DISPATCH="bash $fake" \
         "$ORCH" \
             --task='parallel persistence' \
@@ -82,10 +95,16 @@ test_parallel_steps_have_isolated_worktrees() {
             2>/dev/null | tail -1
     )"
 
-    # Each parallel step has its own workdir under <root>/work/<step>.
-    assert_file_exists "$root/work/step1/step1.artifact" || return 1
-    assert_file_exists "$root/work/step2/step2.artifact" || return 1
-    assert_file_exists "$root/work/step3/step3.artifact" || return 1
+    # Each parallel step works in its own git worktree under <root>/work/<step>.
+    local step
+    for step in step1 step2 step3; do
+        assert_dir_exists  "$root/work/$step"          || return 1
+        assert_file_exists "$root/work/$step/.git"     || return 1
+        assert_file_exists "$root/work/$step/$step.artifact" || return 1
+    done
+
+    # The worktree must contain the tracked file, i.e. it is a real checkout.
+    assert_file_exists "$root/work/step1/README.md" || return 1
 
     # No artifact should leak into another step's workdir.
     [[ ! -f "$root/work/step1/step2.artifact" ]] \

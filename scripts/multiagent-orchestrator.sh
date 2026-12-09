@@ -305,6 +305,36 @@ run_sequential() {
 }
 
 # ---------------------------------------------------------------------------
+# git worktree helpers (parallel mode gives every step its own checkout)
+# ---------------------------------------------------------------------------
+
+# prepare_step_worktree <path>
+# Creates a real git worktree of the repo the orchestrator runs in, so the
+# agent it is mounted to actually sees a repository. Fails loudly instead of
+# handing out an empty directory.
+prepare_step_worktree() {
+    local path="$1"
+    local repo_root
+    repo_root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+    if [[ -z "$repo_root" ]]; then
+        handoff_err "parallel mode requires a git repository: $PWD is not inside one"
+        handoff_err "run the orchestrator from inside the repo the agents should edit"
+        return 1
+    fi
+    # Reuse-safe: drop whatever a previous run left at this path.
+    if [[ -e "$path" ]]; then
+        git -C "$repo_root" worktree remove --force "$path" 2>/dev/null || rm -rf "$path"
+    fi
+    mkdir -p "$(dirname "$path")"
+    git -C "$repo_root" worktree prune 2>/dev/null || true
+    if ! git -C "$repo_root" worktree add --detach --quiet "$path" HEAD 2>/dev/null; then
+        handoff_err "could not create git worktree at $path (from $repo_root)"
+        return 1
+    fi
+    handoff_log "worktree ready at $path (from $repo_root)"
+}
+
+# ---------------------------------------------------------------------------
 # parallel mode
 # ---------------------------------------------------------------------------
 run_parallel() {
@@ -313,6 +343,8 @@ run_parallel() {
     local i
     local pids=()
     local ids=()
+    local fail=0
+    local worktrees_created=0
     local work_base="$ROOT/work"
     mkdir -p "$work_base"
 
@@ -323,7 +355,15 @@ run_parallel() {
         prompt="$(echo "$FLOW_JSON" | jq -r ".agents[$i].prompt // .task")"
         full_prompt="$(build_step_prompt "$i" "$id" "$prompt")"
         workdir="$work_base/$id"
-        mkdir -p "$workdir"
+        if [[ "$DRY_RUN" == "1" ]]; then
+            mkdir -p "$workdir"
+        elif ! prepare_step_worktree "$workdir"; then
+            handoff_emit "$ROOT" "$id" "fail" "no worktree for step $id"
+            handoff_set_state "$ROOT" "$id" "fail"
+            fail=1
+            continue
+        fi
+        worktrees_created=$(( worktrees_created + 1 ))
         handoff_send "$ROOT" "$id" \
             "$(jq -n --arg p "$full_prompt" --arg r "$runner" --arg w "$workdir" \
                 '{prompt:$p,runner:$r,workdir:$w}')"
@@ -336,7 +376,6 @@ run_parallel() {
         ids+=("$id")
     done
 
-    local fail=0
     local idx
     for idx in "${!pids[@]}"; do
         local pid="${pids[$idx]}"
@@ -346,6 +385,9 @@ run_parallel() {
             fail=1
         fi
     done
+    if (( worktrees_created > 0 )); then
+        handoff_log "worktrees kept under $work_base (fan-in is the caller's job; 'git worktree prune' to clean)"
+    fi
     return $fail
 }
 
