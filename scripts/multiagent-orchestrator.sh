@@ -64,9 +64,10 @@ Options:
 
 Exit codes:
   0   all steps succeeded
-  10  malformed flow
-  11  unknown runner
+  10  malformed flow (bad JSON, missing fields, invalid flow_id)
+  11  unknown or missing runner for a step
   12  step failure (one or more agents failed)
+  64  bad command line (unknown option, invalid --mode)
 EOF
 }
 
