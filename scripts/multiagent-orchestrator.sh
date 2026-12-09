@@ -409,7 +409,7 @@ run_parallel() {
         (
             dispatch_step "$id" "$runner" "$full_prompt" "$workdir"
         ) &
-        pids+=($!)
+        pids+=("$!")
         ids+=("$id")
     done
 
