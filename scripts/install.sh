@@ -156,8 +156,6 @@ check_qwen() {
 
 check_freebuff() {
   [[ -f "$HOME/.config/manicode/credentials.json" ]] && return 0
-  [[ -n "${OPENROUTER_API_KEY:-}" ]] && return 0
-  check_ollama && return 0
   return 1
 }
 
@@ -199,10 +197,8 @@ agent_status() {
       else echo "❌ CODEX_API_KEY or OPENAI_API_KEY missing"; fi
       ;;
     freebuff)
-      if [[ -f "$HOME/.config/manicode/credentials.json" ]]; then echo "✅ freebuff credentials found"
-      elif [[ -n "${OPENROUTER_API_KEY:-}" ]]; then echo "⚠️ no CLI creds, OpenRouter available"
-      elif check_ollama; then echo "⚠️ no CLI creds, Ollama available"
-      else echo "❌ freebuff backends missing"; fi
+      if check_freebuff; then echo "✅ freebuff credentials found (interactive TUI)"
+      else echo "❌ freebuff credentials missing"; fi
       ;;
   esac
 }
@@ -494,17 +490,13 @@ configure_agent() {
       fi
       ;;
     freebuff)
-      if [[ -f "$HOME/.config/manicode/credentials.json" ]]; then
+      if check_freebuff; then
         ok "freebuff credentials found on host"
+        info "freebuff is interactive only: use 'sandbox-freebuff' to open its TUI"
       else
-        warn "freebuff CLI credentials not found"
-        if [[ -n "${OPENROUTER_API_KEY:-}" ]] || check_ollama; then
-          ok "freebuff can run in fallback mode (Ollama/OpenRouter)"
-        else
-          info "To use freebuff:"
-          info "  • run 'freebuff login' on the host, or"
-          info "  • configure Ollama or set OPENROUTER_API_KEY"
-        fi
+        warn "freebuff credentials not found"
+        info "Run 'freebuff login' on the host to enable the interactive TUI."
+        info "For non-interactive tasks use opencode, copilot, claude, qwen, codex, hermes or ollama."
       fi
       ;;
   esac

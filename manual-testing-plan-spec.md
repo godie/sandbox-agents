@@ -29,7 +29,7 @@ The following executors are available and configured:
 | Command | Path | Purpose |
 |---------|------|---------|
 | `sandbox-opencode` | `bin/sandbox-opencode` | OpenAI-powered agent |
-| `sandbox-freebuff` | `bin/sandbox-freebuff` | Free tier via OpenRouter/Ollama |
+| `sandbox-freebuff` | `bin/sandbox-freebuff` | Freebuff TUI — interactive only, no task mode |
 | `sandbox-hermes` | `bin/sandbox-hermes` | OpenRouter agent |
 | `sandbox-ollama` | `bin/sandbox-ollama` | Local Ollama agent |
 
@@ -146,12 +146,12 @@ git status --short
 
 ---
 
-#### Test 2: OpenRouter (Freebuff) — Small Feature
+#### Test 2: OpenRouter (Hermes) — Small Feature
 
 | Field | Value |
 |-------|-------|
-| **Executor** | OpenRouter via freebuff or sandbox-hermes |
-| **Task** | Add error handling to `scripts/lib/freebuff-apply.sh` if workspace dir missing |
+| **Executor** | OpenRouter via `sandbox-hermes` |
+| **Task** | Add error handling to `scripts/lib/workflow-instructions.sh` if workspace dir missing |
 | **Expected Outcome** | Appropriate error message, script exits non-zero, no partial state |
 | **Pass Criteria** | Graceful error message, exit code != 0, no corrupted state |
 
@@ -168,16 +168,13 @@ git status --short
 cd /Users/diegomendozasalas/repos/sandbox-agents
 
 # Using sandbox-hermes (OpenRouter)
-sandbox-hermes -w . "Add error handling to scripts/lib/freebuff-apply.sh to check if /workspace directory exists and exit gracefully with a clear message if it doesn't"
-
-# OR using sandbox-freebuff (auto-selects backend)
-sandbox-freebuff -w . "Add error handling to scripts/lib/freebuff-apply.sh to check if /workspace directory exists and exit gracefully with a clear message if it doesn't"
+sandbox-hermes -w . "Add error handling to scripts/lib/workflow-instructions.sh to check if /workspace directory exists and exit gracefully with a clear message if it doesn't"
 ```
 
 **Verification Commands**:
 ```bash
 # Check the file was modified
-git diff main -- scripts/lib/freebuff-apply.sh | grep -A5 'workspace'
+git diff main -- scripts/lib/workflow-instructions.sh | grep -A5 'workspace'
 # Expected: Shows new error handling code
 
 # Check commit
@@ -195,7 +192,7 @@ cd /Users/diegomendozasalas/repos/sandbox-agents
 
 git checkout main
 git branch -D $(git branch | grep 'agent/task-' | grep -v main | head -1)
-git checkout -- scripts/lib/freebuff-apply.sh
+git checkout -- scripts/lib/workflow-instructions.sh
 git status --short
 ```
 
@@ -206,7 +203,7 @@ git status --short
 | Field | Value |
 |-------|-------|
 | **Executor** | Ollama (local model) |
-| **Task** | Add usage examples to README.md for sandbox-freebuff |
+| **Task** | Add usage examples to README.md for sandbox-qwen |
 | **Expected Outcome** | New section added to README, examples valid, committed and pushed |
 | **Pass Criteria** | README contains new section, no formatting broken, push succeeded |
 
@@ -225,7 +222,7 @@ curl -s --max-time 2 http://host.docker.internal:11434/api/tags | jq -r '.[0].na
 ```bash
 cd /Users/diegomendozasalas/repos/sandbox-agents
 
-sandbox-ollama -w . "Add a '## Usage Examples' section to README.md with 3 examples showing how to use sandbox-freebuff with different flags like -w for workspace and custom model selection"
+sandbox-ollama -w . "Add a '## Usage Examples' section to README.md with 3 examples showing how to use sandbox-qwen with different flags like -w for workspace and custom model selection"
 ```
 
 **Verification Commands**:
@@ -260,9 +257,9 @@ git status --short
 | Field | Value |
 |-------|-------|
 | **Executor** | OpenCode |
-| **Task** | Add `--help` flag handling to sandbox-freebuff and sandbox-opencode |
-| **Expected Outcome** | Both files modified, both handle -h/--help, both display usage |
-| **Pass Criteria** | Both --help work, both exit cleanly |
+| **Task** | Add `--help` flag handling to sandbox-opencode and sandbox-anthropic wrappers |
+| **Expected Outcome** | Both wrapper scripts handle -h/--help and display usage |
+| **Pass Criteria** | Both --help work and exit cleanly |
 
 **Setup Commands**:
 ```bash
@@ -276,18 +273,18 @@ git status --short
 ```bash
 cd /Users/diegomendozasalas/repos/sandbox-agents
 
-sandbox-opencode -w . "Add --help and -h flag handling to both bin/sandbox-freebuff and bin/sandbox-opencode. When either flag is passed, display a usage message explaining the available flags (-w for workspace, -m for model, etc.) and exit cleanly with code 0"
+sandbox-opencode -w . "Add --help and -h flag handling to both bin/sandbox-codex and bin/sandbox-opencode. When either flag is passed, display a usage message explaining the available flags (-w for workspace, -m for model, etc.) and exit cleanly with code 0"
 ```
 
 **Verification Commands**:
 ```bash
 # Check both files were modified
-git diff main -- bin/sandbox-freebuff bin/sandbox-opencode
+git diff main -- bin/sandbox-codex bin/sandbox-opencode
 # Expected: Shows case statement additions for -h/--help
 
 # Test help output on host (before container runs)
 # Note: This tests the wrapper script, not the container execution
-bash bin/sandbox-freebuff --help 2>&1 | head -5
+bash bin/sandbox-codex --help 2>&1 | head -5
 bash bin/sandbox-opencode --help 2>&1 | head -5
 # Expected: Usage message or error (depends on implementation)
 
@@ -301,7 +298,7 @@ cd /Users/diegomendozasalas/repos/sandbox-agents
 
 git checkout main
 git branch -D $(git branch | grep 'agent/task-' | grep -v main | head -1)
-git checkout -- bin/sandbox-freebuff bin/sandbox-opencode
+git checkout -- bin/sandbox-codex bin/sandbox-opencode
 git status --short
 ```
 
@@ -385,9 +382,9 @@ echo "OPENCODE_KEY now: ${OPENCODE_KEY:+set} / ${OPENCODE_KEY:-unset}"
 
 | Field | Value |
 |-------|-------|
-| **Scenario** | Run freebuff with Ollama backend but `ollama serve` not running |
-| **Expected Outcome** | Fallback to OpenRouter OR clear error with instructions |
-| **Pass Criteria** | If OpenRouter available: uses it. If not: error with `ollama serve` instructions |
+| **Scenario** | Run `sandbox-ollama` while `ollama serve` is not running |
+| **Expected Outcome** | Clear error naming `OLLAMA_HOST` and how to start Ollama |
+| **Pass Criteria** | Non-zero exit and an actionable message pointing at `ollama serve` / `OLLAMA_HOST` |
 
 **Setup Commands** (manual):
 ```bash
@@ -408,19 +405,15 @@ curl -s --max-time 2 http://host.docker.internal:11434/api/tags
 cd /Users/diegomendozasalas/repos/sandbox-agents
 git checkout main
 
-# Force freebuff to use Ollama only (should fail or fallback)
-FREEBUFF_ORDER=ollama FREEBUFF_AUTO=1 sandbox-freebuff -w . "Add a line to README.md" 2>&1
+# Should fail with a clear error (no fallback runner involved)
+sandbox-ollama -w . "Add a line to README.md" 2>&1
 ```
 
 **Verification Commands**:
 ```bash
-# Check output for fallback behavior or clear error message
-# Expected: Either
-#   - "Using OpenRouter" (fallback to OpenRouter)
-#   - Error message with "ollama serve" instructions
-
-# Check if OpenRouter was used as fallback
-# Look for: "openrouter" or "free" in output
+# Check output for a clear error message
+# Expected: an error naming OLLAMA_HOST (e.g. http://host.docker.internal:11434)
+#           and hinting at 'ollama serve' on the host
 ```
 
 **Cleanup Commands** (manual):

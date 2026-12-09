@@ -115,12 +115,6 @@ run_interactive() {
 		-e DASHSCOPE_API_KEY="${DASHSCOPE_API_KEY:-}" \
 		-e BAILIAN_CODING_PLAN_API_KEY="${BAILIAN_CODING_PLAN_API_KEY:-}" \
 		-e OLLAMA_HOST="${OLLAMA_HOST:-http://host.docker.internal:11434}" \
-		-e FREEBUFF_ORDER="${FREEBUFF_ORDER:-ollama,openrouter}" \
-		-e FREEBUFF_MODEL="${FREEBUFF_MODEL:-}" \
-		-e FREEBUFF_BACKEND="${FREEBUFF_BACKEND:-}" \
-		-e FREEBUFF_CONFIG="${FREEBUFF_CONFIG:-}" \
-		-e FREEBUFF_ORCHESTRATE="${FREEBUFF_ORCHESTRATE:-auto}" \
-		-e FREEBUFF_AUTO="${FREEBUFF_AUTO:-0}" \
 		-e GIT_USER_NAME="${GIT_USER_NAME:-agent}" \
 		-e GIT_USER_EMAIL="${GIT_USER_EMAIL:-yourmail@gmail.com}" \
 		-e GIT_SSH_PRIVATE_KEY="$(cat "$SSH_KEY" 2>/dev/null || true)" \
@@ -173,12 +167,6 @@ run_agent_task() {
 		-e DASHSCOPE_API_KEY="${DASHSCOPE_API_KEY:-}" \
 		-e BAILIAN_CODING_PLAN_API_KEY="${BAILIAN_CODING_PLAN_API_KEY:-}" \
 		-e OLLAMA_HOST="${OLLAMA_HOST:-http://host.docker.internal:11434}" \
-		-e FREEBUFF_ORDER="${FREEBUFF_ORDER:-ollama,openrouter}" \
-		-e FREEBUFF_MODEL="${FREEBUFF_MODEL:-}" \
-		-e FREEBUFF_BACKEND="${FREEBUFF_BACKEND:-}" \
-		-e FREEBUFF_CONFIG="${FREEBUFF_CONFIG:-}" \
-		-e FREEBUFF_ORCHESTRATE="${FREEBUFF_ORCHESTRATE:-auto}" \
-		-e FREEBUFF_AUTO="${FREEBUFF_AUTO:-0}" \
 		-e GIT_USER_NAME="${GIT_USER_NAME:-agent}" \
 		-e GIT_USER_EMAIL="${GIT_USER_EMAIL:-agent.mendoza@gmail.com}" \
 		-e GIT_SSH_PRIVATE_KEY="$(cat "$SSH_KEY" 2>/dev/null || true)" \
@@ -231,12 +219,6 @@ run_agent_ui() {
 		-e DASHSCOPE_API_KEY="${DASHSCOPE_API_KEY:-}" \
 		-e BAILIAN_CODING_PLAN_API_KEY="${BAILIAN_CODING_PLAN_API_KEY:-}" \
 		-e OLLAMA_HOST="${OLLAMA_HOST:-http://host.docker.internal:11434}" \
-		-e FREEBUFF_ORDER="${FREEBUFF_ORDER:-ollama,openrouter}" \
-		-e FREEBUFF_MODEL="${FREEBUFF_MODEL:-}" \
-		-e FREEBUFF_BACKEND="${FREEBUFF_BACKEND:-}" \
-		-e FREEBUFF_CONFIG="${FREEBUFF_CONFIG:-}" \
-		-e FREEBUFF_ORCHESTRATE="${FREEBUFF_ORCHESTRATE:-auto}" \
-		-e FREEBUFF_AUTO="${FREEBUFF_AUTO:-0}" \
 		-e GIT_USER_NAME="${GIT_USER_NAME:-agent}" \
 		-e GIT_USER_EMAIL="${GIT_USER_EMAIL:-agent.mendoza@gmail.com}" \
 		-e GIT_SSH_PRIVATE_KEY="$(cat "$SSH_KEY" 2>/dev/null || true)" \
@@ -260,7 +242,6 @@ usage() {
 	echo ""
 	echo "Token (host): GITHUB_TOKEN → gh auth token → GITHUB_TOKEN_FILE"
 	echo "Variables útiles: WORKSPACE, IMAGE, GITHUB_TOKEN_FILE, SSH_KEY, AUTH_JSON, FREEBUFF_CREDS"
-	echo "Orchestrator: FREEBUFF_ORCHESTRATE=auto|1|0, FREEBUFF_AUTO=1"
 }
 
 main() {

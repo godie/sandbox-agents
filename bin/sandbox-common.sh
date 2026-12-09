@@ -25,15 +25,6 @@ Examples:
   sandbox-${runner} -w ~/myproject "add error handling to auth module"
   sandbox-${runner} -m qwen3:latest "optimize the database queries"
 EOF
-    # Show freebuff-specific env vars only for the freebuff runner
-    if [[ "$runner" == "freebuff" ]]; then
-        cat <<EOF
-
-Environment:
-  FREEBUFF_ORCHESTRATE=auto|1|0   Orchestrator mode (default: auto)
-  FREEBUFF_AUTO=1                 Auto-approve plans (no TTY needed)
-EOF
-    fi
 }
 
 sandbox_usage_interactive() {

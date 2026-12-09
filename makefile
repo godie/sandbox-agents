@@ -11,13 +11,11 @@ RUNNER                ?= opencode
 SANDBOX_SKIP_BRANCH   ?= 0
 SANDBOX_SKIP_PR       ?= 0
 SANDBOX_MODEL         ?=
-FREEBUFF_ORCHESTRATE  ?= auto
-FREEBUFF_AUTO         ?= 0
 export IMAGE CONTAINER_NAME SSH_KEY GITHUB_TOKEN_FILE AUTH_JSON SANDBOX_ROOT
 INSTALL_DIR           ?= $(HOME)/.local/bin
 BIN_NAME              ?= sandbox-agents
 
-.PHONY: help check-docker build run shell agent-task agent-ui install uninstall lint
+.PHONY: help check-docker build run shell freebuff agent-task agent-ui install uninstall lint
 
 .DEFAULT_GOAL := help
 
@@ -28,6 +26,7 @@ help:
 	@echo "  make check-docker   Comprueba que Docker esté disponible"
 	@echo "  make build          Construye la imagen $(IMAGE)"
 	@echo "  make run / shell    Shell interactivo; scripts en /opt/sandbox/scripts"
+	@echo "  make freebuff       Abre el TUI de freebuff dentro del contenedor"
 	@echo "  make agent-ui       Menú interactivo: ejecutor, modelo, tarea, rama/PR"
 	@echo "  make agent-task     Tarea en una sola invocación (RUNNER=opencode|copilot)"
 	@echo "  make install        Instala el binario $(BIN_NAME) en $(INSTALL_DIR)"
@@ -68,6 +67,10 @@ run: check-docker
 
 shell: run
 
+freebuff: check-docker
+	@WORKSPACE="$(if $(WORKSPACE),$(WORKSPACE),$(CURDIR))" CONTAINER_NAME="$(CONTAINER_NAME)" \
+		"$(SANDBOX_ROOT)/scripts/sandbox-docker.sh" run freebuff
+
 agent-ui: check-docker
 	@WORKSPACE="$(if $(WORKSPACE),$(WORKSPACE),$(CURDIR))" OPENAI_API_KEY="$$OPENAI_API_KEY" \
 		"$(SANDBOX_ROOT)/scripts/sandbox-docker.sh" agent-ui $(AGENT_UI_FLAGS)
@@ -80,8 +83,6 @@ agent-task: check-docker
 		SANDBOX_SKIP_BRANCH="$(SANDBOX_SKIP_BRANCH)" \
 		SANDBOX_SKIP_PR="$(SANDBOX_SKIP_PR)" \
 		SANDBOX_MODEL="$(SANDBOX_MODEL)" \
-		FREEBUFF_ORCHESTRATE="$(FREEBUFF_ORCHESTRATE)" \
-		FREEBUFF_AUTO="$(FREEBUFF_AUTO)" \
 		OPENAI_API_KEY="$$OPENAI_API_KEY" \
 		"$(SANDBOX_ROOT)/scripts/sandbox-docker.sh" agent-task
 

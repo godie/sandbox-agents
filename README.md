@@ -22,7 +22,7 @@ The sandbox supports **eight** executors:
 | **jules** | Jules (Google) | `GOOGLE_CLOUD_PROJECT` |
 | **qwen** | [Qwen Code](https://github.com/QwenLM/qwen-code) | `DASHSCOPE_API_KEY` |
 | **codex** | Codex (OpenAI) | `CODEX_API_KEY` |
-| **freebuff** | Free AI Agent (zero cost) | `FREEBUFF_CREDS` (or Ollama/OpenRouter) |
+| **freebuff** | Freebuff TUI — interactive only, its own agents, zero cost | `FREEBUFF_CREDS` |
 
 Having a **reproducible sandbox** where an agent:
 
@@ -42,7 +42,7 @@ Having a **reproducible sandbox** where an agent:
 | jules | Jules (Google) | Google's default model |
 | qwen | [Qwen Code](https://github.com/QwenLM/qwen-code) | `qwen3.6-plus` (change with `MODEL`) |
 | codex | Codex (OpenAI) | claude-sonnet-4-20250514 (change with `MODEL`) |
-| freebuff | Free AI Agent (zero cost) | Ollama `qwen3` / OpenRouter free |
+| freebuff | Free AI Agent (interactive only, no task mode) | Whatever you pick inside the TUI |
 
 ## Requirements
 
@@ -57,15 +57,15 @@ Having a **reproducible sandbox** where an agent:
 | Executor | Required | How to Get |
 |----------|----------|------------|
 | `OPENAI_API_KEY` | For OpenCode | [platform.openai.com](https://platform.openai.com/api-keys) or [opencode.ai](https://opencode.ai/) |
-| `OPENROUTER_API_KEY` | For Hermes/OpenRouter/Freebuff | [openrouter.ai/keys](https://openrouter.ai/keys) |
+| `OPENROUTER_API_KEY` | For Hermes/OpenRouter | [openrouter.ai/keys](https://openrouter.ai/keys) |
 | `ANTHROPIC_API_KEY` | For Claude Code | [console.anthropic.com](https://console.anthropic.com/settings/keys) |
 | `CODEX_API_KEY` | For Codex | [platform.openai.com](https://platform.openai.com/api-keys) |
 | `GITHUB_TOKEN` | For Copilot, push, and PR | `gh auth token` or create manually |
 | `GOOGLE_CLOUD_PROJECT` | For Jules | [Google Cloud Console](https://console.cloud.google.com) |
 | `DASHSCOPE_API_KEY` | For Qwen Code | [Alibaba Cloud ModelStudio](https://modelstudio.console.alibabacloud.com/) |
 | `BAILIAN_CODING_PLAN_API_KEY` | For Qwen Code (Coding Plan) | [Alibaba Cloud Coding Plan](https://modelstudio.console.alibabacloud.com/?tab=coding-plan#/efm/coding-plan-index) |
-| `OLLAMA_HOST` | For Ollama/Freebuff | Default: `http://host.docker.internal:11434` |
-| `FREEBUFF_CREDS` | For Freebuff CLI | `~/.config/manicode/credentials.json` |
+| `OLLAMA_HOST` | For Ollama | Default: `http://host.docker.internal:11434` |
+| `FREEBUFF_CREDS` | For Freebuff (interactivo) | `~/.config/manicode/credentials.json` |
 
 ### Additional Requirements by Executor
 
@@ -178,7 +178,7 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
 | `sandbox-jules "task"` | Jules (Google) | Run task with Jules |
 | `sandbox-qwen "task"` | [Qwen Code](https://github.com/QwenLM/qwen-code) | Run task with Qwen Code |
 | `sandbox-codex "task"` | Codex (OpenAI) | Run task with Codex |
-| `sandbox-freebuff "task"` | Free AI Agent (zero cost) | Run task with Freebuff |
+| `sandbox-freebuff` | Freebuff TUI (zero cost) | Open the Freebuff TUI inside the container |
 | `sandbox-agent` | Interactive menu | Interactive TTY menu |
 | `sandbox-shell` | Interactive shell | Interactive bash shell |
 
@@ -227,8 +227,8 @@ sandbox-qwen "Optimize database queries"
 # Run with Codex (OpenAI)
 sandbox-codex "Refactor auth module"
 
-# Run with Freebuff (zero cost — uses Ollama or OpenRouter free models)
-sandbox-freebuff "Fix CSS layout"
+# Open the Freebuff TUI (zero cost — its own agents, interactive only)
+sandbox-freebuff
 
 # Interactive menu
 sandbox-agent
@@ -249,10 +249,6 @@ sandbox-claude -c "We use ESLint with @typescript-eslint/recommended" "Fix linti
 
 # Combine flags
 sandbox-copilot -w ~/myproject -m claude-sonnet-4 -c "Focus on auth module" "Add error handling"
-
-# Freebuff with orchestrator mode
-FREEBUFF_ORCHESTRATE=1 sandbox-freebuff "Large refactoring task"
-FREEBUFF_AUTO=1 sandbox-freebuff "Auto-approve plan and execute"
 
 # Show help for any wrapper
 sandbox-opencode --help
