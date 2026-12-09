@@ -167,6 +167,29 @@ test_orchestrator_rejects_bad_flow_id() {
     [[ ! -d "$tmp/pwn" ]] || { fail "orchestrator wrote outside the handoff root"; return 1; }
 }
 
+test_inbox_mirrors_dispatched_prompt() {
+    # Contract: the prompt an agent receives is exactly what the orchestrator
+    # recorded in inbox/<step>.json, and it carries the upstream summary
+    # (the handoff root itself is not mounted into the container).
+    local tmp; tmp="$(mktempdir)"
+    local root
+    root="$(
+        cd "$tmp" && \
+        DRY_RUN=1 "$ORCH" \
+            --task='mirror test' \
+            --agents=claude,opencode \
+            --mode=sequential \
+            --flow-id=mirror \
+            --handoff-root="$tmp/handoff" \
+            2>/dev/null | tail -1
+    )"
+    local recorded
+    recorded="$(jq -r '.prompt' "$root/inbox/step2.json")"
+    assert_contains "$recorded" "Step: step2"   || return 1
+    assert_contains "$recorded" "mirror test"   || return 1
+    assert_contains "$recorded" "step1" "upstream summary missing from prompt" || return 1
+}
+
 test_orchestrator_rejects_unknown_runner() {
     local tmp; tmp="$(mktempdir)"
     if (
@@ -219,6 +242,8 @@ main() {
         test_handoff_rejects_path_traversal_flow_id
     test_case "orchestrator rejects a flow file with a bad flow_id" \
         test_orchestrator_rejects_bad_flow_id
+    test_case "inbox mirrors the dispatched prompt (prompt is the channel)" \
+        test_inbox_mirrors_dispatched_prompt
     test_case "orchestrator rejects unknown runner" \
         test_orchestrator_rejects_unknown_runner
     test_case "orchestrator rejects invalid --mode" \

@@ -284,6 +284,10 @@ dispatch_step() {
 
 # Build the prompt that an agent step receives. Combines flow.task,
 # flow.context, agent.prompt, plus a digest of upstream outboxes.
+#
+# This concatenation IS the inter-step channel: the handoff root lives outside
+# the container, so inbox/<step>.json is written for the audit trail only and
+# agents cannot read it. Anything step N+1 must know has to land in this text.
 build_step_prompt() {
     local step_idx="$1"
     local step_id="$2"

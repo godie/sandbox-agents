@@ -53,8 +53,16 @@ Crear `.sandbox/handoff/<flow-id>/` con un esquema explícito:
     └── <step-id>.log
 ```
 
-Cada agente lee `inbox/<step>.json`, ejecuta, y escribe `outbox/<step>.json`.
-El orquestador transforma el outbox del paso *N* en el inbox del paso *N+1*.
+El orquestador escribe `inbox/<step>.json` con lo que entrega al paso, y
+después registra `outbox/<step>.json` con el resultado (status, summary, exit
+code). El orquestador transforma el outbox del paso *N* en el contexto del paso
+*N+1*.
+
+**El canal real entre agentes es el prompt, no el inbox.** El contenedor sólo
+monta el workdir del paso como `/workspace`; `.sandbox/handoff/` queda fuera, así
+que ningún agente puede leer `inbox/`. `inbox/` y `outbox/` son la traza
+auditable del intercambio; lo que el paso *N+1* necesita saber tiene que ir
+dentro del prompt que construye `build_step_prompt`.
 
 **Ventajas**: trazabilidad, idempotencia (`if [[ -f outbox/$step.json ]]
 skip`), y desacopla del runner concreto.

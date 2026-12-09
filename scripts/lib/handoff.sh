@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
 # scripts/lib/handoff.sh
-# Filesystem-based message bus for multi-agent orchestration.
+# Filesystem-based handoff bus for multi-agent orchestration.
 #
 # Layout (all paths relative to $HANDOFF_ROOT, default .sandbox/handoff/<flow-id>):
 #   flow.json       — flow definition (read-only after creation)
-#   inbox/<step>.json   — message produced by orchestrator, consumed by agent step
-#   outbox/<step>.json  — message produced by agent step, consumed by orchestrator
+#   inbox/<step>.json   — audit record of the message handed to a step
+#   outbox/<step>.json  — result the orchestrator records for a step
 #   log/<step>.log      — full stdout/stderr capture of the step
 #   state.json          — incremental flow state (current step, statuses)
+#
+# IMPORTANT: the handoff root is NOT mounted into the agent container — only the
+# step workdir is (as /workspace). Agents never read inbox/ directly; the
+# orchestrator delivers upstream work by embedding outbox summaries in the step
+# prompt (see build_step_prompt in multiagent-orchestrator.sh). inbox/outbox are
+# the durable audit trail of that exchange, and handoff_receive is an operator /
+# test helper, not an agent API.
 #
 # Functions are intentionally small, side-effect-clear, and dependency-light:
 # only POSIX utilities + jq are required (jq is already in the sandbox image).
@@ -114,7 +121,9 @@ handoff_send() {
 
 # ---------------------------------------------------------------------------
 # handoff_receive <root> <step_id>
-# Prints the message destined for <step_id>, or returns non-zero if absent.
+# Prints the message recorded for <step_id>, or returns non-zero if absent.
+# Operator/debug helper and test seam: the orchestrator does not call it, and an
+# agent inside the container cannot (the handoff root is not mounted).
 # ---------------------------------------------------------------------------
 handoff_receive() {
     local root="${1:?root required}"
