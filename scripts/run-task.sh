@@ -450,7 +450,7 @@ You MUST respond using the following structured format. Each file change must be
 
 <<<COMMAND>>>
 git add -A
-git commit -m "feat: description"
+git commit -m \"feat: description\"
 git push -u origin <branch>
 <<<ENDCOMMAND>>>
 

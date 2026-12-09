@@ -3,7 +3,7 @@
 **Quick install:**
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/diegomendoza/sandbox-agents/main/scripts/install.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/godie/sandbox-agents/main/scripts/install.sh)"
 ```
 
 Isolated Docker environment for running code agents ([**OpenCode**](https://opencode.ai/), **GitHub Copilot CLI**, **Hermes**, **Ollama**, **Claude Code**, **Jules**, **Qwen Code**, **Codex**) on a real repository: `git`, `gh`, optional branch, commit, push, and optional pull request.

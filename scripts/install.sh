@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # sandbox-agents installer
 # Usage:
-#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/diegomendoza/sandbox-agents/main/scripts/install.sh)"
+#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/godie/sandbox-agents/main/scripts/install.sh)"
 set -euo pipefail
 
 # ── TTY check (piped curl | bash won't work for interactive prompts) ──────
 if ! [[ -t 0 ]]; then
   echo "Error: this installer requires an interactive terminal." >&2
-  echo "Use: bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/diegomendoza/sandbox-agents/main/scripts/install.sh)\"" >&2
+  echo "Use: bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/godie/sandbox-agents/main/scripts/install.sh)\"" >&2
   exit 1
 fi
 
 # ── Configuration ──────────────────────────────────────────────────────────
 APP_NAME="sandbox-agents"
-REPO_URL="${SANDBOX_REPO_URL:-https://github.com/diegomendoza/sandbox-agents.git}"
+REPO_URL="${SANDBOX_REPO_URL:-https://github.com/godie/sandbox-agents.git}"
 INSTALL_ROOT="${SANDBOX_INSTALL_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/sandbox-agents}"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/sandbox-agents"
 ENV_FILE="$CONFIG_DIR/env"

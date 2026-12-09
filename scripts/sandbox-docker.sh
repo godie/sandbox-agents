@@ -138,12 +138,12 @@ run_interactive() {
 
 run_agent_task() {
 	authenticate_github || exit 1
-	# For OpenCode, only require API key if no auth.json is available
+	# For OpenCode, only warn if there is neither a key nor a mounted auth.json.
 	if [[ -n "${OPENCODE_KEY:-}" ]] || [[ "${RUNNER:-opencode}" == "copilot" || "${RUNNER:-opencode}" == "gh-copilot" ]]; then
 		: # OK — using explicit key or copilot
-	elif [[ ! -f "$AUTH_JSON" ]]; then
-		# Only warn if no auth and no explicit key (OpenCode can use auth.json)
-		[[ -n "${OPENAI_API_KEY:-}" ]] || echo "Note: OPENAI_API_KEY not set, but auth.json found for OpenCode. Proceeding..."
+	elif [[ ! -f "$AUTH_JSON" && -z "${OPENAI_API_KEY:-}" ]]; then
+		echo "Warning: no OPENAI_API_KEY and no OpenCode auth.json. OpenCode may fail;" >&2
+		echo "         export OPENAI_API_KEY or run 'opencode auth login' on the host." >&2
 	fi
 	local -a auth=()
 	local -a qwen_auth=()
