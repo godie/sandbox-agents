@@ -179,6 +179,10 @@ FAKE
     [[ ! -f "$root/outbox/step3.json" ]] \
         || { fail "step3 outbox should not exist after step2 failure"; return 1; }
     assert_json_eq "$root/outbox/step2.json" '.status' "fail" || return 1
+    # The flow itself must reach a terminal state, not stay "running".
+    assert_json_eq "$root/state.json" '.status' "failed" || return 1
+    [[ "$(jq -r '.failed_at // empty' "$root/state.json")" != "" ]] \
+        || { fail "failed flow must stamp failed_at"; return 1; }
 }
 
 test_state_json_is_incrementally_updated() {

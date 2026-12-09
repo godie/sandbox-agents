@@ -168,9 +168,31 @@ ROOT="$(handoff_init "$FLOW_ID" "$HANDOFF_BASE")" || {
 handoff_write_flow "$ROOT" "$FLOW_JSON"
 handoff_log "flow '$FLOW_ID' initialised at $ROOT (mode=$MODE, dry_run=$DRY_RUN)"
 
+# mark_flow_status <status>
+# Writes a flow-level status under the same lock the steps use, so a status
+# change cannot race a step update. Terminal statuses also stamp a timestamp.
+mark_flow_status() {
+    local status="$1"
+    handoff_lock "$ROOT" || return 1
+    local tmp
+    tmp="$(mktemp "$ROOT/state.json.XXXXXX")" || { handoff_unlock "$ROOT"; return 1; }
+    if jq --arg s "$status" \
+        '.status=$s | .updated_at=(now|todate)
+         | if $s == "completed" then .completed_at=(now|todate) else . end
+         | if $s == "failed" then .failed_at=(now|todate) else . end' \
+        "$ROOT/state.json" > "$tmp"; then
+        mv "$tmp" "$ROOT/state.json"
+    else
+        rm -f "$tmp"
+        handoff_unlock "$ROOT"
+        handoff_err "could not set flow status '$status'"
+        return 1
+    fi
+    handoff_unlock "$ROOT"
+}
+
 # Mark flow as running.
-jq --arg s "running" '.status=$s' "$ROOT/state.json" > "$ROOT/state.json.tmp" \
-    && mv "$ROOT/state.json.tmp" "$ROOT/state.json"
+mark_flow_status running || true
 
 # ---------------------------------------------------------------------------
 # dispatch helpers
@@ -404,15 +426,21 @@ run_parallel() {
 # ---------------------------------------------------------------------------
 # main
 # ---------------------------------------------------------------------------
+rc=0
 case "$MODE" in
-    sequential) run_sequential || exit 12 ;;
-    parallel)   run_parallel   || exit 12 ;;
+    sequential) run_sequential || rc=$? ;;
+    parallel)   run_parallel   || rc=$? ;;
 esac
 
-# Mark flow as completed
-jq --arg s "completed" '.status=$s | .completed_at=(now|todate)' \
-    "$ROOT/state.json" > "$ROOT/state.json.tmp" \
-    && mv "$ROOT/state.json.tmp" "$ROOT/state.json"
+if (( rc == 0 )); then
+    mark_flow_status completed || true
+    handoff_log "flow '$FLOW_ID' completed; root=$ROOT"
+    printf '%s\n' "$ROOT"
+    exit 0
+fi
 
-handoff_log "flow '$FLOW_ID' completed; root=$ROOT"
-printf '%s\n' "$ROOT"
+# Terminal state matters: without it a watcher cannot tell a failed flow from
+# one that is still running.
+mark_flow_status failed || true
+handoff_err "flow '$FLOW_ID' failed (exit code $rc); state at $ROOT/state.json"
+exit 12
