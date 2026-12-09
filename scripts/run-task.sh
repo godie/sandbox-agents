@@ -303,6 +303,12 @@ qwen | qwen-code)
 codex | openai-codex)
 	run_codex
 	;;
+freebuff | free)
+	echo "Error: freebuff es interactivo (TUI), no tiene modo no interactivo." >&2
+	echo "Úsalo así:  sandbox-freebuff        (abre el TUI dentro del contenedor)" >&2
+	echo "Para tareas no interactivas: RUNNER=opencode|copilot|claude|qwen|codex|hermes|ollama" >&2
+	exit 1
+	;;
 *)
 	echo "Error: RUNNER desconocido: $RUNNER (usa opencode, copilot, hermes, ollama, claude-code, jules, qwen o codex)."
 	exit 1

@@ -56,9 +56,10 @@ echo "Modelos OpenCode: ejecuta 'opencode models' en otra terminal o revisa tu p
 echo "Modelos Hermes: openrouter/nousresearch/hermes-3-llama-3.1-405b, openrouter/nousresearch/hermes-3-llama-3.1-70b"
 echo "Modelos Ollama: qwen3:latest, llama3.2:3b, codellama:7b, phi4:latest"
 echo "Modelos Claude Code: claude-opus-4, claude-sonnet-4, claude-haiku-3"
+echo "Modelos Freebuff OpenRouter: deepseek/deepseek-chat-v3-0324:free, google/gemma-3-27b-it:free"
 echo ""
 
-read -r -p "Elige ejecutor [1-8] (1): " choice
+read -r -p "Elige ejecutor [1-9] (1): " choice
 choice="${choice:-1}"
 case "$choice" in
 1 | opencode | "")
@@ -117,7 +118,6 @@ if [[ "$RUNNER" == "ollama" ]]; then
 		echo ""
 	fi
 fi
-
 echo ""
 echo "Describe la tarea (una línea). Para varias líneas, termina con una línea vacía:"
 TASK_LINES=()

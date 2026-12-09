@@ -1,0 +1,5 @@
+# ShellCheck configuration for sandbox-agents
+# Allow following source directives that use runtime-computed paths (e.g. $SANDBOX_DIR/bin/...)
+external-sources=true
+# Resolve # shellcheck source=sandbox-common.sh directives — look in bin/ directory
+source-path=bin/

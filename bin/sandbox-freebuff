@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Sandbox wrapper for Freebuff (interactive TUI).
+# freebuff has its own agents and no non-interactive mode, so this opens the TUI
+# inside the container with your host credentials mounted.
+set -e
+
+SOURCE="${BASH_SOURCE[0]}"
+while [[ -L "$SOURCE" ]]; do
+    SOURCE="$(readlink "$SOURCE")"
+    [[ $SOURCE != /* ]] && SOURCE="$(dirname "$SOURCE")/$SOURCE"
+done
+SANDBOX_DIR="${SANDBOX_DIR:-$(cd "$(dirname "$SOURCE")/.." && pwd)}"
+
+# shellcheck source=sandbox-common.sh
+source "$SANDBOX_DIR/bin/sandbox-common.sh"
+sandbox_parse_interactive_args freebuff "Open the Freebuff TUI inside the sandbox container" "$@"
+
+TIMESTAMP=$(date +%s)
+
+exec make -f "$SANDBOX_DIR/makefile" \
+  WORKSPACE="$WORKSPACE" \
+  CONTAINER_NAME="sandbox-freebuff-$TIMESTAMP" \
+  freebuff

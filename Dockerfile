@@ -11,6 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     openssh-client \
     bash \
+    bsdutils \
     ca-certificates \
     curl \
     jq \
@@ -47,10 +48,21 @@ RUN pip3 install --no-cache-dir --break-system-packages jules-cli || true
 # Install Codex (OpenAI)
 RUN npm install -g openai-codex || true
 
+# Install Freebuff (Codebuff free tier)
+RUN npm install -g freebuff || true
 
 RUN useradd -ms /bin/bash opencode \
-  && mkdir -p /workspace /home/opencode/.config/opencode /home/opencode/.ssh /home/opencode/.local/share/opencode \
+  && mkdir -p /workspace /home/opencode/.config/opencode /home/opencode/.config/manicode /home/opencode/.ssh /home/opencode/.local/share/opencode \
   && chown -R opencode:opencode /workspace /home/opencode
+
+# Pre-download the freebuff Linux binary so it's baked into the image
+# The npm wrapper downloads a native binary to ~/.config/manicode/ on first run.
+# 'script' (from bsdutils) provides a pseudo-TTY so the wrapper can start and download.
+# The timeout kills it after the download completes.
+USER opencode
+RUN timeout 20 script -q -c "freebuff" /dev/null || true
+RUN test -f /home/opencode/.config/manicode/freebuff || echo "WARNING: freebuff binary not pre-downloaded (will download at runtime)"
+USER root
 
 WORKDIR /workspace
 USER opencode

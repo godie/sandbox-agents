@@ -9,4 +9,9 @@ done
 SCRIPT_DIR="$(cd "$(dirname "$SOURCE")" && pwd)"
 SANDBOX_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
+# Quick help intercept before passthrough
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+    exec "$SANDBOX_ROOT/scripts/sandbox-docker.sh" --help
+fi
+
 exec "$SANDBOX_ROOT/scripts/sandbox-docker.sh" "$@"
