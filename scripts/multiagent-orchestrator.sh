@@ -151,10 +151,20 @@ if [[ -z "$FLOW_ID" ]]; then
     FLOW_ID="$(echo "$FLOW_JSON" | jq -r '.flow_id')"
 fi
 
+# The flow id names a directory under HANDOFF_ROOT and is embedded in JSON, so
+# reject anything that is not a plain slug before touching the filesystem.
+if ! handoff_valid_flow_id "$FLOW_ID"; then
+    handoff_err "invalid flow_id '$FLOW_ID' (letters, digits, '.', '_', '-'; must start alphanumeric)"
+    exit 10
+fi
+
 # ---------------------------------------------------------------------------
 # initialise handoff bus
 # ---------------------------------------------------------------------------
-ROOT="$(handoff_init "$FLOW_ID" "$HANDOFF_BASE")"
+ROOT="$(handoff_init "$FLOW_ID" "$HANDOFF_BASE")" || {
+    handoff_err "could not initialise handoff root under '$HANDOFF_BASE'"
+    exit 10
+}
 handoff_write_flow "$ROOT" "$FLOW_JSON"
 handoff_log "flow '$FLOW_ID' initialised at $ROOT (mode=$MODE, dry_run=$DRY_RUN)"
 

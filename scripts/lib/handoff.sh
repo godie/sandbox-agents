@@ -34,6 +34,19 @@ handoff_require_jq() {
 }
 
 # ---------------------------------------------------------------------------
+# handoff_valid_flow_id <flow_id>
+# A flow id becomes a directory name and lands in JSON, so keep it boring:
+# start alphanumeric, then letters/digits/dot/underscore/dash only. No '/',
+# no '..', no quotes, no newlines.
+# ---------------------------------------------------------------------------
+handoff_valid_flow_id() {
+    local flow_id="${1:-}"
+    (( ${#flow_id} > 0 && ${#flow_id} <= 128 )) || return 1
+    [[ "$flow_id" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || return 1
+    return 0
+}
+
+# ---------------------------------------------------------------------------
 # handoff_init <flow_id> <root_dir>
 # Creates the directory layout for a new flow and prints the handoff root.
 # Idempotent: re-running for the same flow_id is a no-op (does not wipe).
@@ -41,10 +54,15 @@ handoff_require_jq() {
 handoff_init() {
     local flow_id="${1:?flow_id required}"
     local base_dir="${2:-.sandbox/handoff}"
+    if ! handoff_valid_flow_id "$flow_id"; then
+        handoff_err "invalid flow_id '$flow_id' (letters, digits, '.', '_', '-'; must start alphanumeric)"
+        return 1
+    fi
+    handoff_require_jq
     local root="$base_dir/$flow_id"
     mkdir -p "$root/inbox" "$root/outbox" "$root/log"
     if [[ ! -f "$root/state.json" ]]; then
-        printf '{"flow_id":"%s","status":"initialized","steps":{}}\n' "$flow_id" \
+        jq -n --arg id "$flow_id" '{flow_id:$id,status:"initialized",steps:{}}' \
             > "$root/state.json"
     fi
     printf '%s\n' "$root"

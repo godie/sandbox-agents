@@ -121,6 +121,31 @@ test_orchestrator_dryrun_parallel_fanout() {
     assert_json_eq "$root/state.json" '.status' "completed" || return 1
 }
 
+test_handoff_rejects_path_traversal_flow_id() {
+    local tmp; tmp="$(mktempdir)"
+    local outside="$tmp/../escaped-$$"
+    rm -rf "$outside"
+    if handoff_init "../../escaped-$$" "$tmp/base" 2>/dev/null; then
+        fail "handoff_init accepted a traversal flow_id"
+        return 1
+    fi
+    [[ ! -d "$outside" ]] || { fail "traversal flow_id created $outside"; rm -rf "$outside"; return 1; }
+    # A slug that is already strange-but-legal must still work.
+    local root
+    root="$(handoff_init "ok.flow_1-2" "$tmp/base")" || return 1
+    assert_eq "ok.flow_1-2" "$(jq -r '.flow_id' "$root/state.json")" "flow_id roundtrip" || return 1
+}
+
+test_orchestrator_rejects_bad_flow_id() {
+    local tmp; tmp="$(mktempdir)"
+    local flow="$tmp/flow.json"
+    printf '{"flow_id":"../pwn","task":"t","agents":[{"id":"s1","runner":"claude"}]}\n' > "$flow"
+    local rc=0
+    ( cd "$tmp" && "$ORCH" --flow="$flow" --handoff-root="$tmp/h" >/dev/null 2>&1 ) || rc=$?
+    assert_eq "10" "$rc" "orchestrator must exit 10 on a malformed flow id" || return 1
+    [[ ! -d "$tmp/pwn" ]] || { fail "orchestrator wrote outside the handoff root"; return 1; }
+}
+
 test_orchestrator_rejects_unknown_runner() {
     local tmp; tmp="$(mktempdir)"
     if (
@@ -167,6 +192,10 @@ main() {
         test_orchestrator_dryrun_sequential_pipeline
     test_case "parallel dry-run fan-out produces per-step worktrees" \
         test_orchestrator_dryrun_parallel_fanout
+    test_case "handoff_init rejects path-traversal flow ids" \
+        test_handoff_rejects_path_traversal_flow_id
+    test_case "orchestrator rejects a flow file with a bad flow_id" \
+        test_orchestrator_rejects_bad_flow_id
     test_case "orchestrator rejects unknown runner" \
         test_orchestrator_rejects_unknown_runner
     test_case "orchestrator rejects invalid --mode" \
