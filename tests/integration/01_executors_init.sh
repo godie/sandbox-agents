@@ -83,10 +83,59 @@ test_known_runners_in_orchestrator() {
     done
 }
 
+test_no_secrets_in_container_argv() {
+    # Credentials must not travel as `docker run -e` values: they end up in
+    # `docker inspect` and in the host process argument list.
+    local sd="$REPO_ROOT/scripts/sandbox-docker.sh"
+    assert_file_exists "$sd" || return 1
+    local forbidden
+    for forbidden in '-e GIT_SSH_PRIVATE_KEY' '-e GITHUB_TOKEN' '-e GH_TOKEN'; do
+        if grep -qF -- "$forbidden" "$sd"; then
+            fail "sandbox-docker.sh still passes '$forbidden' on the command line"
+            return 1
+        fi
+    done
+    assert_contains "$(cat "$sd")" "/run/secrets/github_token" \
+        "token must be handed over as a file mount" || return 1
+}
+
+test_build_inputs_are_pinned() {
+    local df="$REPO_ROOT/Dockerfile"
+    assert_file_exists "$df" || return 1
+    local content
+    content="$(cat "$df")"
+
+    # No remote script may be piped into a shell.
+    if grep -Eq 'curl[^|]*\|[[:space:]]*(ba)?sh' "$df"; then
+        fail "Dockerfile pipes a remote script into a shell"
+        return 1
+    fi
+    # Every package spec must carry a version: quoted package lines in the
+    # multi-line install need an '@', and pip needs '=='.
+    local line
+    while IFS= read -r line; do
+        if [[ "$line" =~ ^\ *\"([^\"]+)\" ]]; then
+            assert_contains "${BASH_REMATCH[1]}" '@' \
+                "unpinned package: ${BASH_REMATCH[1]}" || return 1
+        fi
+    done < "$df"
+    if grep -q 'pip3 install' "$df"; then
+        grep -q 'pip3 install.*==' "$df" \
+            || { fail "pip3 install without == version"; return 1; }
+    fi
+    assert_contains "$content" "ARG OPENCODE_VERSION" "build versions must be declared" || return 1
+    # Secrets mountpoint must exist as a file so a bind mount does not become a directory.
+    assert_contains "$content" "/run/secrets/github_token" || return 1
+}
+
 main() {
     printf '\n=== 01: executor & container-init validation ===\n'
     test_case "every documented wrapper exists and is executable" \
         test_wrapper_exists_and_executable
+    test_case "no credentials are passed to docker run as -e values" \
+        test_no_secrets_in_container_argv
+    test_case "build inputs are pinned and no remote script is piped to a shell" \
+        test_build_inputs_are_pinned
     test_case "every wrapper's runner is dispatched in run-task.sh" \
         test_runner_dispatch_in_run_task
     test_case "multiagent-orchestrator --help advertises both modes" \

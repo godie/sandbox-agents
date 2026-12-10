@@ -313,6 +313,90 @@ STUB
     assert_json_eq "$root/state.json" '.status' "completed" || return 1
 }
 
+test_step_id_traversal_is_rejected() {
+    # A flow id is a slug; a step id becomes a path component too, so it must
+    # obey the same rule. Regression for the rm -rf escape.
+    local tmp; tmp="$(mktempdir)"
+    local repo="$tmp/repo"
+    mkdir -p "$repo"
+    (
+        cd "$repo" || exit 1
+        git init -q .
+        git config user.email "test@example.com"
+        git config user.name "sandbox tests"
+        : > README.md && git add README.md && git commit -qm init
+    ) || { fail "could not prepare git repo"; return 1; }
+
+    local victim="$tmp/victim"
+    mkdir -p "$victim/sub"
+    : > "$victim/sub/keep.txt"
+
+    local flow="$tmp/flow.json"
+    printf '{"flow_id":"probe","task":"t","agents":[{"id":"../../../victim","runner":"claude"}]}\n' > "$flow"
+
+    local rc=0
+    ( cd "$repo" && MULTIAGENT_DISPATCH=true "$ORCH" --flow="$flow" \
+        --mode=parallel --handoff-root="$tmp/handoff" >/dev/null 2>&1 ) || rc=$?
+    assert_eq "10" "$rc" "a traversing step id must exit 10" || return 1
+    assert_file_exists "$victim/sub/keep.txt" "traversing step id deleted data" || return 1
+    [[ ! -f "$tmp/victim.json" ]] || { fail "step id escaped the handoff root"; return 1; }
+    [[ ! -f "$tmp/handoff/probe/inbox/../../../victim.json" ]] || return 1
+}
+
+test_existing_foreign_dir_is_not_deleted() {
+    # Even inside the handoff root, the orchestrator may only remove worktrees
+    # it owns, never an unrelated directory that happens to sit at that path.
+    local tmp; tmp="$(mktempdir)"
+    local repo="$tmp/repo"
+    mkdir -p "$repo"
+    (
+        cd "$repo" || exit 1
+        git init -q .
+        git config user.email "test@example.com"
+        git config user.name "sandbox tests"
+        : > README.md && git add README.md && git commit -qm init
+    ) || { fail "could not prepare git repo"; return 1; }
+
+    mkdir -p "$tmp/handoff/probe/work/step1"
+    : > "$tmp/handoff/probe/work/step1/precious.txt"
+    local flow="$tmp/flow.json"
+    printf '{"flow_id":"probe","task":"t","agents":[{"id":"step1","runner":"claude"}]}\n' > "$flow"
+
+    local rc=0
+    ( cd "$repo" && MULTIAGENT_DISPATCH=true "$ORCH" --flow="$flow" \
+        --mode=parallel --handoff-root="$tmp/handoff" >/dev/null 2>&1 ) || rc=$?
+    [[ "$rc" != "0" ]] || { fail "orchestrator should refuse a non-worktree directory"; return 1; }
+    assert_file_exists "$tmp/handoff/probe/work/step1/precious.txt" \
+        "an unrelated directory was removed" || return 1
+}
+
+test_parallel_flow_is_rerunnable() {
+    # The worktree ownership check must survive symlinked temp paths (macOS
+    # reports /tmp as /private/tmp), so the same flow can run twice.
+    local tmp; tmp="$(mktempdir)"
+    local repo="$tmp/repo"
+    mkdir -p "$repo"
+    (
+        cd "$repo" || exit 1
+        git init -q .
+        git config user.email "test@example.com"
+        git config user.name "sandbox tests"
+        : > README.md && git add README.md && git commit -qm init
+    ) || { fail "could not prepare git repo"; return 1; }
+
+    local flow="$tmp/flow.json"
+    printf '{"flow_id":"rerun","task":"t","agents":[{"id":"step1","runner":"claude"},{"id":"step2","runner":"opencode"}]}\n' > "$flow"
+
+    local run
+    for run in 1 2; do
+        local rc=0
+        ( cd "$repo" && MULTIAGENT_DISPATCH=true "$ORCH" --flow="$flow" \
+            --mode=parallel --handoff-root="$tmp/handoff" >/dev/null 2>&1 ) || rc=$?
+        assert_eq "0" "$rc" "parallel run $run must succeed" || return 1
+    done
+    assert_json_eq "$tmp/handoff/rerun/state.json" '.status' "completed" || return 1
+}
+
 main() {
     printf '\n=== 03: filesystem persistence ===\n'
     test_case "files written by step N persist for step N+1" \
@@ -323,6 +407,12 @@ main() {
         test_logs_are_captured_per_step
     test_case "a failed step aborts the sequential flow" \
         test_failed_step_aborts_sequential_flow
+    test_case "a traversing step id is rejected (exit 10, nothing deleted)" \
+        test_step_id_traversal_is_rejected
+    test_case "a pre-existing foreign directory is never removed" \
+        test_existing_foreign_dir_is_not_deleted
+    test_case "a parallel flow can be re-run over its own worktrees" \
+        test_parallel_flow_is_rerunnable
     test_case "real wrapper branch gets a git workdir" \
         test_real_wrapper_branch_is_used_when_no_dispatch_override
     test_case "state.json records every parallel step (no lost updates)" \
