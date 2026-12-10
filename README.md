@@ -50,7 +50,7 @@ Having a **reproducible sandbox** where an agent:
 
 - **Docker** running
 - **Git** installed on the host
-- **SSH key** for GitHub authentication (default: `~/.ssh/id_rsa`)
+- **GitHub token** for push and PR (`gh auth token`); no SSH key is needed by default
 
 ### API Keys (depending on executor)
 
@@ -82,7 +82,7 @@ The token is resolved in this order:
 
 ### SSH Configuration
 
-- SSH key for pushing via SSH (default: `~/.ssh/id_rsa`; change with `SSH_KEY`)
+- Optional: only if your repo pushes over SSH, opt in with `SANDBOX_SSH_KEY=1` (key path in `SSH_KEY`, default `~/.ssh/id_rsa`)
 - Optional: `~/.local/share/opencode/auth.json` for reusing OpenCode session (read-only mount)
 
 ### Qwen Code Authentication
@@ -360,8 +360,9 @@ WORKSPACE=/path/to/repo /path/to/sandbox-agents/scripts/sandbox-docker.sh run
 |----------|---------|-------------|
 | `GIT_USER_NAME` | `agent` | Git user name for commits |
 | `GIT_USER_EMAIL` | `agent@example.com` | Git user email for commits |
-| `SSH_KEY` | `~/.ssh/id_rsa` | SSH private key for git operations |
-| `GIT_SSH_PRIVATE_KEY` | - | SSH private key content (alternative to `SSH_KEY`) |
+| `SANDBOX_SSH_KEY` | unset | Set to `1` to mount the SSH private key (read-only, opt-in) |
+| `SSH_KEY` | `~/.ssh/id_rsa` | SSH private key path, used only when `SANDBOX_SSH_KEY=1` |
+| `SANDBOX_TOKEN_FILE` | `~/.config/sandbox-agents/github_token` | Where the token is written for the read-only mount |
 
 ### Sandbox Configuration
 

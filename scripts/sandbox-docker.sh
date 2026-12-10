@@ -22,7 +22,13 @@ GITHUB_TOKEN_FILE="${GITHUB_TOKEN_FILE:-$SANDBOX_ROOT/githubtoken}"
 if [[ "$GITHUB_TOKEN_FILE" != /* ]]; then
 	GITHUB_TOKEN_FILE="$SANDBOX_ROOT/$GITHUB_TOKEN_FILE"
 fi
+# The private key is never shipped to the container unless the operator opts in
+# explicitly (repos that still push over SSH). Default: HTTPS + token only.
+SANDBOX_SSH_KEY="${SANDBOX_SSH_KEY:-}"
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/id_rsa}"
+# The GitHub token is handed over as a read-only file mount, never as -e, so it
+# does not appear in `docker inspect` or in the host process argument list.
+TOKEN_FILE="${SANDBOX_TOKEN_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/sandbox-agents/github_token}"
 AUTH_JSON="${AUTH_JSON:-$HOME/.local/share/opencode/auth.json}"
 QWEN_AUTH_DIR="${QWEN_AUTH_DIR:-$HOME/.qwen}"
 FREEBUFF_CREDS="${FREEBUFF_CREDS:-$HOME/.config/manicode/credentials.json}"
@@ -81,11 +87,23 @@ maybe_require_openai_for_runner() {
 	require_openai
 }
 
+# write_token_file <token>
+# Persists the resolved token with owner-only permissions so it can be mounted
+# read-only into the container instead of being passed as an environment value.
+write_token_file() {
+	local token="$1"
+	[[ -n "$token" ]] || return 1
+	mkdir -p "$(dirname "$TOKEN_FILE")"
+	( umask 077; printf '%s' "$token" > "$TOKEN_FILE" )
+	chmod 600 "$TOKEN_FILE"
+}
+
 run_interactive() {
 	authenticate_github || exit 1
 	local -a auth=()
 	local -a qwen_auth=()
 	local -a freebuff_auth=()
+	local -a secret_mounts=()
 	local -a cmd=("$@")
 	if [[ ${#cmd[@]} -eq 0 ]]; then
 		cmd=(bash)
@@ -98,6 +116,12 @@ run_interactive() {
 	fi
 	if [[ -f "$FREEBUFF_CREDS" ]]; then
 		freebuff_auth=(-v "$FREEBUFF_CREDS:/home/opencode/.config/manicode/credentials.json:ro")
+	fi
+	if write_token_file "$RESOLVED_GITHUB_TOKEN"; then
+		secret_mounts+=(-v "$TOKEN_FILE:/run/secrets/github_token:ro")
+	fi
+	if [[ -n "$SANDBOX_SSH_KEY" ]] && [[ -f "$SSH_KEY" ]]; then
+		secret_mounts+=(-v "$SSH_KEY:/run/secrets/ssh_private_key:ro")
 	fi
 	exec docker run --rm -it \
 		--name "$CONTAINER_NAME" \
@@ -117,12 +141,10 @@ run_interactive() {
 		-e OLLAMA_HOST="${OLLAMA_HOST:-http://host.docker.internal:11434}" \
 		-e GIT_USER_NAME="${GIT_USER_NAME:-agent}" \
 		-e GIT_USER_EMAIL="${GIT_USER_EMAIL:-yourmail@gmail.com}" \
-		-e GIT_SSH_PRIVATE_KEY="$(cat "$SSH_KEY" 2>/dev/null || true)" \
-		-e GITHUB_TOKEN="$RESOLVED_GITHUB_TOKEN" \
-		-e GH_TOKEN="$RESOLVED_GITHUB_TOKEN" \
 		"${auth[@]}" \
 		"${qwen_auth[@]}" \
 		"${freebuff_auth[@]}" \
+		"${secret_mounts[@]}" \
 		"${SCRIPTS_VOL[@]}" \
 		-v "$WORKSPACE:/workspace" \
 		-w /workspace \
@@ -142,6 +164,7 @@ run_agent_task() {
 	local -a auth=()
 	local -a qwen_auth=()
 	local -a freebuff_auth=()
+	local -a secret_mounts=()
 	if [[ -f "$AUTH_JSON" ]]; then
 		auth=(-v "$AUTH_JSON:/home/opencode/.local/share/opencode/auth.json:ro")
 	fi
@@ -150,6 +173,12 @@ run_agent_task() {
 	fi
 	if [[ -f "$FREEBUFF_CREDS" ]]; then
 		freebuff_auth=(-v "$FREEBUFF_CREDS:/home/opencode/.config/manicode/credentials.json:ro")
+	fi
+	if write_token_file "$RESOLVED_GITHUB_TOKEN"; then
+		secret_mounts+=(-v "$TOKEN_FILE:/run/secrets/github_token:ro")
+	fi
+	if [[ -n "$SANDBOX_SSH_KEY" ]] && [[ -f "$SSH_KEY" ]]; then
+		secret_mounts+=(-v "$SSH_KEY:/run/secrets/ssh_private_key:ro")
 	fi
 	exec docker run --rm -t \
 		--name "${CONTAINER_NAME}-task" \
@@ -169,9 +198,6 @@ run_agent_task() {
 		-e OLLAMA_HOST="${OLLAMA_HOST:-http://host.docker.internal:11434}" \
 		-e GIT_USER_NAME="${GIT_USER_NAME:-agent}" \
 		-e GIT_USER_EMAIL="${GIT_USER_EMAIL:-agent.mendoza@gmail.com}" \
-		-e GIT_SSH_PRIVATE_KEY="$(cat "$SSH_KEY" 2>/dev/null || true)" \
-		-e GITHUB_TOKEN="$RESOLVED_GITHUB_TOKEN" \
-		-e GH_TOKEN="$RESOLVED_GITHUB_TOKEN" \
 		-e TASK="$TASK" \
 		-e CONTEXT="${CONTEXT:-}" \
 		-e RUNNER="${RUNNER:-opencode}" \
@@ -183,6 +209,7 @@ run_agent_task() {
 		"${auth[@]}" \
 		"${qwen_auth[@]}" \
 		"${freebuff_auth[@]}" \
+		"${secret_mounts[@]}" \
 		"${SCRIPTS_VOL[@]}" \
 		-v "$WORKSPACE:/workspace" \
 		-w /workspace \
@@ -195,6 +222,7 @@ run_agent_ui() {
 	local -a auth=()
 	local -a qwen_auth=()
 	local -a freebuff_auth=()
+	local -a secret_mounts=()
 	if [[ -f "$AUTH_JSON" ]]; then
 		auth=(-v "$AUTH_JSON:/home/opencode/.local/share/opencode/auth.json:ro")
 	fi
@@ -203,6 +231,12 @@ run_agent_ui() {
 	fi
 	if [[ -f "$FREEBUFF_CREDS" ]]; then
 		freebuff_auth=(-v "$FREEBUFF_CREDS:/home/opencode/.config/manicode/credentials.json:ro")
+	fi
+	if write_token_file "$RESOLVED_GITHUB_TOKEN"; then
+		secret_mounts+=(-v "$TOKEN_FILE:/run/secrets/github_token:ro")
+	fi
+	if [[ -n "$SANDBOX_SSH_KEY" ]] && [[ -f "$SSH_KEY" ]]; then
+		secret_mounts+=(-v "$SSH_KEY:/run/secrets/ssh_private_key:ro")
 	fi
 	exec docker run --rm -it \
 		--name "${CONTAINER_NAME}-ui" \
@@ -221,12 +255,10 @@ run_agent_ui() {
 		-e OLLAMA_HOST="${OLLAMA_HOST:-http://host.docker.internal:11434}" \
 		-e GIT_USER_NAME="${GIT_USER_NAME:-agent}" \
 		-e GIT_USER_EMAIL="${GIT_USER_EMAIL:-agent.mendoza@gmail.com}" \
-		-e GIT_SSH_PRIVATE_KEY="$(cat "$SSH_KEY" 2>/dev/null || true)" \
-		-e GITHUB_TOKEN="$RESOLVED_GITHUB_TOKEN" \
-		-e GH_TOKEN="$RESOLVED_GITHUB_TOKEN" \
 		"${auth[@]}" \
 		"${qwen_auth[@]}" \
 		"${freebuff_auth[@]}" \
+		"${secret_mounts[@]}" \
 		"${SCRIPTS_VOL[@]}" \
 		-v "$WORKSPACE:/workspace" \
 		-w /workspace \
@@ -241,7 +273,8 @@ usage() {
 	echo "  agent-ui    Menú: ejecutor, modelo, tarea, rama/PR"
 	echo ""
 	echo "Token (host): GITHUB_TOKEN → gh auth token → GITHUB_TOKEN_FILE"
-	echo "Variables útiles: WORKSPACE, IMAGE, GITHUB_TOKEN_FILE, SSH_KEY, AUTH_JSON, FREEBUFF_CREDS"
+	echo "Variables útiles: WORKSPACE, IMAGE, GITHUB_TOKEN_FILE, AUTH_JSON, FREEBUFF_CREDS"
+	echo "SSH (opt-in): SANDBOX_SSH_KEY=1 y SSH_KEY=ruta; token: SANDBOX_TOKEN_FILE=ruta"
 }
 
 main() {
