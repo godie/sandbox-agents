@@ -237,7 +237,7 @@ FAKE
         MULTIAGENT_DISPATCH="bash $fake" \
         "$ORCH" \
             --task='state race' \
-            --agents=claude,opencode,qwen,codex,copilot,hermes,jules,ollama \
+            --agents=claude,opencode,qwen,codex,copilot,hermes,vibe,ollama \
             --mode=parallel \
             --flow-id=state-race \
             --handoff-root="$tmp/handoff" \

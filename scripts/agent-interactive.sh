@@ -47,9 +47,12 @@ echo "  2) copilot    — GitHub Copilot CLI (copilot -p; modelo: --model o \$CO
 echo "  3) hermes     — Hermes vía OpenRouter (modelo: openrouter/nousresearch/hermes-3-llama-3.1-405b por defecto)"
 echo "  4) ollama     — Ollama local (modelo: qwen3:latest por defecto)"
 echo "  5) claude     — Claude Code (Anthropic) — requiere ANTHROPIC_API_KEY"
-echo "  6) jules      — Jules (Google) — requiere GOOGLE_CLOUD_PROJECT"
-echo "  7) codex      — Codex (OpenAI) — requiere CODEX_API_KEY"
-echo "  8) qwen       — Qwen Code (Alibaba Cloud) — requiere DASHSCOPE_API_KEY"
+echo "  6) vibe       — Mistral Vibe (vibe --prompt --auto-approve) — MISTRAL_API_KEY o login"
+echo "  7) devin      — Devin CLI (devin -p) — login en el primer uso"
+echo "  7b) agy       — Antigravity CLI (agy --print) — GEMINI_API_KEY o login"
+echo "  8) openhands  — OpenHands (openhands --headless) — ajustes en ~/.openhands"
+echo "  9) codex      — Codex (OpenAI) — requiere CODEX_API_KEY"
+echo " 10) qwen       — Qwen Code (Alibaba Cloud) — requiere DASHSCOPE_API_KEY"
 echo ""
 echo "Modelos de ejemplo (Copilot): gpt-5.3-codex, claude-sonnet-4.5, claude-haiku-4.5"
 echo "Modelos OpenCode: ejecuta 'opencode models' en otra terminal o revisa tu proveedor."
@@ -77,13 +80,22 @@ case "$choice" in
 5 | claude | claude-code)
 	export RUNNER=claude
 	;;
-6 | jules)
-	export RUNNER=jules
+6 | vibe | mistral | mistral-vibe)
+	export RUNNER=vibe
 	;;
-7 | codex)
+7 | devin | cognition)
+	export RUNNER=devin
+	;;
+8 | openhands | open-hands)
+	export RUNNER=openhands
+	;;
+9 | codex)
 	export RUNNER=codex
 	;;
-8 | qwen)
+11 | agy | antigravity)
+	export RUNNER=agy
+	;;
+10 | qwen | qwen-code)
 	export RUNNER=qwen
 	;;
 *)

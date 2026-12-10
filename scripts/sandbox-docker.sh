@@ -32,6 +32,10 @@ TOKEN_FILE="${SANDBOX_TOKEN_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/sandbox-agen
 AUTH_JSON="${AUTH_JSON:-$HOME/.local/share/opencode/auth.json}"
 QWEN_AUTH_DIR="${QWEN_AUTH_DIR:-$HOME/.qwen}"
 FREEBUFF_CREDS="${FREEBUFF_CREDS:-$HOME/.config/manicode/credentials.json}"
+VIBE_CONFIG="${VIBE_CONFIG:-$HOME/.vibe/config.toml}"
+FREEPI_DIR="${FREEPI_DIR:-$HOME/.free-pi}"
+OPENHANDS_DIR="${OPENHANDS_DIR:-$HOME/.openhands}"
+AGY_CONFIG_DIR="${AGY_CONFIG_DIR:-$HOME/.gemini/antigravity-cli}"
 
 SCRIPTS_VOL=(-v "$SANDBOX_ROOT/scripts:/opt/sandbox/scripts:ro")
 
@@ -103,6 +107,10 @@ run_interactive() {
 	local -a auth=()
 	local -a qwen_auth=()
 	local -a freebuff_auth=()
+	local -a vibe_auth=()
+	local -a freepi_auth=()
+	local -a openhands_auth=()
+	local -a agy_auth=()
 	local -a secret_mounts=()
 	local -a cmd=("$@")
 	if [[ ${#cmd[@]} -eq 0 ]]; then
@@ -116,6 +124,18 @@ run_interactive() {
 	fi
 	if [[ -f "$FREEBUFF_CREDS" ]]; then
 		freebuff_auth=(-v "$FREEBUFF_CREDS:/home/opencode/.config/manicode/credentials.json:ro")
+	fi
+	if [[ -f "$VIBE_CONFIG" ]]; then
+		vibe_auth=(-v "$VIBE_CONFIG:/home/opencode/.vibe/config.toml:ro")
+	fi
+	if [[ -d "$FREEPI_DIR" ]]; then
+		freepi_auth=(-v "$FREEPI_DIR:/home/opencode/.free-pi:ro")
+	fi
+	if [[ -d "$OPENHANDS_DIR" ]]; then
+		openhands_auth=(-v "$OPENHANDS_DIR:/home/opencode/.openhands:ro")
+	fi
+	if [[ -d "$AGY_CONFIG_DIR" ]]; then
+		agy_auth=(-v "$AGY_CONFIG_DIR:/home/opencode/.gemini/antigravity-cli:ro")
 	fi
 	if write_token_file "$RESOLVED_GITHUB_TOKEN"; then
 		secret_mounts+=(-v "$TOKEN_FILE:/run/secrets/github_token:ro")
@@ -134,9 +154,12 @@ run_interactive() {
 		-e OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-}" \
 		-e CURSOR_API_KEY="${CURSOR_API_KEY:-}" \
 		-e ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}" \
-		-e GOOGLE_CLOUD_PROJECT="${GOOGLE_CLOUD_PROJECT:-}" \
 		-e CODEX_API_KEY="${CODEX_API_KEY:-}" \
 		-e DASHSCOPE_API_KEY="${DASHSCOPE_API_KEY:-}" \
+		-e MISTRAL_API_KEY="${MISTRAL_API_KEY:-}" \
+		-e DEVIN_API_KEY="${DEVIN_API_KEY:-}" \
+		-e LLM_API_KEY="${LLM_API_KEY:-}" \
+		-e GEMINI_API_KEY="${GEMINI_API_KEY:-}" \
 		-e BAILIAN_CODING_PLAN_API_KEY="${BAILIAN_CODING_PLAN_API_KEY:-}" \
 		-e OLLAMA_HOST="${OLLAMA_HOST:-http://host.docker.internal:11434}" \
 		-e GIT_USER_NAME="${GIT_USER_NAME:-agent}" \
@@ -144,6 +167,10 @@ run_interactive() {
 		"${auth[@]}" \
 		"${qwen_auth[@]}" \
 		"${freebuff_auth[@]}" \
+		"${vibe_auth[@]}" \
+		"${freepi_auth[@]}" \
+		"${openhands_auth[@]}" \
+		"${agy_auth[@]}" \
 		"${secret_mounts[@]}" \
 		"${SCRIPTS_VOL[@]}" \
 		-v "$WORKSPACE:/workspace" \
@@ -164,6 +191,10 @@ run_agent_task() {
 	local -a auth=()
 	local -a qwen_auth=()
 	local -a freebuff_auth=()
+	local -a vibe_auth=()
+	local -a freepi_auth=()
+	local -a openhands_auth=()
+	local -a agy_auth=()
 	local -a secret_mounts=()
 	if [[ -f "$AUTH_JSON" ]]; then
 		auth=(-v "$AUTH_JSON:/home/opencode/.local/share/opencode/auth.json:ro")
@@ -173,6 +204,18 @@ run_agent_task() {
 	fi
 	if [[ -f "$FREEBUFF_CREDS" ]]; then
 		freebuff_auth=(-v "$FREEBUFF_CREDS:/home/opencode/.config/manicode/credentials.json:ro")
+	fi
+	if [[ -f "$VIBE_CONFIG" ]]; then
+		vibe_auth=(-v "$VIBE_CONFIG:/home/opencode/.vibe/config.toml:ro")
+	fi
+	if [[ -d "$FREEPI_DIR" ]]; then
+		freepi_auth=(-v "$FREEPI_DIR:/home/opencode/.free-pi:ro")
+	fi
+	if [[ -d "$OPENHANDS_DIR" ]]; then
+		openhands_auth=(-v "$OPENHANDS_DIR:/home/opencode/.openhands:ro")
+	fi
+	if [[ -d "$AGY_CONFIG_DIR" ]]; then
+		agy_auth=(-v "$AGY_CONFIG_DIR:/home/opencode/.gemini/antigravity-cli:ro")
 	fi
 	if write_token_file "$RESOLVED_GITHUB_TOKEN"; then
 		secret_mounts+=(-v "$TOKEN_FILE:/run/secrets/github_token:ro")
@@ -191,9 +234,12 @@ run_agent_task() {
 		-e OPENAI_API_KEY="${OPENAI_API_KEY:-}" \
 		-e OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-}" \
 		-e ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}" \
-		-e GOOGLE_CLOUD_PROJECT="${GOOGLE_CLOUD_PROJECT:-}" \
 		-e CODEX_API_KEY="${CODEX_API_KEY:-}" \
 		-e DASHSCOPE_API_KEY="${DASHSCOPE_API_KEY:-}" \
+		-e MISTRAL_API_KEY="${MISTRAL_API_KEY:-}" \
+		-e DEVIN_API_KEY="${DEVIN_API_KEY:-}" \
+		-e LLM_API_KEY="${LLM_API_KEY:-}" \
+		-e GEMINI_API_KEY="${GEMINI_API_KEY:-}" \
 		-e BAILIAN_CODING_PLAN_API_KEY="${BAILIAN_CODING_PLAN_API_KEY:-}" \
 		-e OLLAMA_HOST="${OLLAMA_HOST:-http://host.docker.internal:11434}" \
 		-e GIT_USER_NAME="${GIT_USER_NAME:-agent}" \
@@ -209,6 +255,10 @@ run_agent_task() {
 		"${auth[@]}" \
 		"${qwen_auth[@]}" \
 		"${freebuff_auth[@]}" \
+		"${vibe_auth[@]}" \
+		"${freepi_auth[@]}" \
+		"${openhands_auth[@]}" \
+		"${agy_auth[@]}" \
 		"${secret_mounts[@]}" \
 		"${SCRIPTS_VOL[@]}" \
 		-v "$WORKSPACE:/workspace" \
@@ -222,6 +272,10 @@ run_agent_ui() {
 	local -a auth=()
 	local -a qwen_auth=()
 	local -a freebuff_auth=()
+	local -a vibe_auth=()
+	local -a freepi_auth=()
+	local -a openhands_auth=()
+	local -a agy_auth=()
 	local -a secret_mounts=()
 	if [[ -f "$AUTH_JSON" ]]; then
 		auth=(-v "$AUTH_JSON:/home/opencode/.local/share/opencode/auth.json:ro")
@@ -231,6 +285,18 @@ run_agent_ui() {
 	fi
 	if [[ -f "$FREEBUFF_CREDS" ]]; then
 		freebuff_auth=(-v "$FREEBUFF_CREDS:/home/opencode/.config/manicode/credentials.json:ro")
+	fi
+	if [[ -f "$VIBE_CONFIG" ]]; then
+		vibe_auth=(-v "$VIBE_CONFIG:/home/opencode/.vibe/config.toml:ro")
+	fi
+	if [[ -d "$FREEPI_DIR" ]]; then
+		freepi_auth=(-v "$FREEPI_DIR:/home/opencode/.free-pi:ro")
+	fi
+	if [[ -d "$OPENHANDS_DIR" ]]; then
+		openhands_auth=(-v "$OPENHANDS_DIR:/home/opencode/.openhands:ro")
+	fi
+	if [[ -d "$AGY_CONFIG_DIR" ]]; then
+		agy_auth=(-v "$AGY_CONFIG_DIR:/home/opencode/.gemini/antigravity-cli:ro")
 	fi
 	if write_token_file "$RESOLVED_GITHUB_TOKEN"; then
 		secret_mounts+=(-v "$TOKEN_FILE:/run/secrets/github_token:ro")
@@ -248,9 +314,12 @@ run_agent_ui() {
 		-e OPENAI_API_KEY="${OPENAI_API_KEY:-}" \
 		-e OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-}" \
 		-e ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}" \
-		-e GOOGLE_CLOUD_PROJECT="${GOOGLE_CLOUD_PROJECT:-}" \
 		-e CODEX_API_KEY="${CODEX_API_KEY:-}" \
 		-e DASHSCOPE_API_KEY="${DASHSCOPE_API_KEY:-}" \
+		-e MISTRAL_API_KEY="${MISTRAL_API_KEY:-}" \
+		-e DEVIN_API_KEY="${DEVIN_API_KEY:-}" \
+		-e LLM_API_KEY="${LLM_API_KEY:-}" \
+		-e GEMINI_API_KEY="${GEMINI_API_KEY:-}" \
 		-e BAILIAN_CODING_PLAN_API_KEY="${BAILIAN_CODING_PLAN_API_KEY:-}" \
 		-e OLLAMA_HOST="${OLLAMA_HOST:-http://host.docker.internal:11434}" \
 		-e GIT_USER_NAME="${GIT_USER_NAME:-agent}" \
@@ -258,6 +327,10 @@ run_agent_ui() {
 		"${auth[@]}" \
 		"${qwen_auth[@]}" \
 		"${freebuff_auth[@]}" \
+		"${vibe_auth[@]}" \
+		"${freepi_auth[@]}" \
+		"${openhands_auth[@]}" \
+		"${agy_auth[@]}" \
 		"${secret_mounts[@]}" \
 		"${SCRIPTS_VOL[@]}" \
 		-v "$WORKSPACE:/workspace" \

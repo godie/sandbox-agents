@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sandbox agent wrapper for Jules (Google)
+# Sandbox agent wrapper for Devin CLI (Cognition)
 set -e
 
 SOURCE="${BASH_SOURCE[0]}"
@@ -11,14 +11,14 @@ SANDBOX_DIR="${SANDBOX_DIR:-$(cd "$(dirname "$SOURCE")/.." && pwd)}"
 
 # shellcheck source=sandbox-common.sh
 source "$SANDBOX_DIR/bin/sandbox-common.sh"
-sandbox_parse_agent_args jules "$@"
+sandbox_parse_agent_args devin "$@"
 
 TIMESTAMP=$(date +%s)
 
 make_args=(
   WORKSPACE="$WORKSPACE"
-  CONTAINER_NAME="sandbox-jules-$TIMESTAMP"
-  RUNNER=jules
+  CONTAINER_NAME="sandbox-devin-$TIMESTAMP"
+  RUNNER=devin
   TASK="$TASK"
 )
 [[ -n "${MODEL:-}" ]] && make_args+=(SANDBOX_MODEL="$MODEL")

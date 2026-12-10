@@ -16,7 +16,11 @@ ARG QWEN_VERSION=0.29.8
 ARG CLAUDE_CODE_VERSION=2.1.337
 ARG FREEBUFF_VERSION=0.2.38
 ARG CODEX_VERSION=0.175.0
-ARG JULES_CLI_VERSION=17.0.1
+ARG UV_VERSION=0.13.14
+ARG MISTRAL_VIBE_VERSION=3.2.2
+ARG OPENHANDS_VERSION=1.16.0
+ARG DEVIN_VERSION=3000.17.16
+ARG FREEPI_VERSION=0.6.35
 # Opt-in: Cursor's CLI is installed only when both the flag and the digest of
 # the reviewed installer are provided.
 ARG INSTALL_CURSOR=0
@@ -54,10 +58,26 @@ RUN npm install -g \
       "@qwen-code/qwen-code@${QWEN_VERSION}" \
       "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
       "freebuff@${FREEBUFF_VERSION}" \
-      "@openai/codex@${CODEX_VERSION}"
+      "@openai/codex@${CODEX_VERSION}" \
+      "devin@${DEVIN_VERSION}" \
+      "free-pi-cli@${FREEPI_VERSION}"
 
-# Install Jules (Google)
-RUN pip3 install --no-cache-dir --break-system-packages "jules-cli==${JULES_CLI_VERSION}"
+# Antigravity CLI (agy). The official installer is downloaded to a file and then
+# executed (never piped into a shell) because agy ships as a self-updating binary
+# and publishes no pinnable package. Pin the image digest if you need bit-for-bit
+# reproducibility.
+RUN curl -fsSL -o /tmp/agy-install.sh https://antigravity.google/cli/install.sh \
+ && bash /tmp/agy-install.sh --dir /usr/local/bin \
+ && rm -f /tmp/agy-install.sh
+
+# uv-backed CLIs (Mistral Vibe, OpenHands) live outside /root so the non-root
+# user can run them; bin dir is already on PATH.
+ENV UV_TOOL_DIR=/opt/uv/tools
+ENV UV_TOOL_BIN_DIR=/usr/local/bin
+RUN pip3 install --no-cache-dir --break-system-packages "uv==${UV_VERSION}" \
+ && uv tool install --python 3.12 "mistral-vibe==${MISTRAL_VIBE_VERSION}" \
+ && uv tool install --python 3.12 "openhands==${OPENHANDS_VERSION}"
+
 
 # Optional Cursor CLI: downloaded to a file and verified against a reviewed
 # digest before execution; never piped straight into a shell.

@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Sandbox wrapper for the Freepi CLI (interactive).
+# free-pi-cli has no non-interactive mode, so this opens it inside the container
+# with your host session reused via the mounted config, if present.
+set -e
+
+SOURCE="${BASH_SOURCE[0]}"
+while [[ -L "$SOURCE" ]]; do
+    SOURCE="$(readlink "$SOURCE")"
+    [[ $SOURCE != /* ]] && SOURCE="$(dirname "$SOURCE")/$SOURCE"
+done
+SANDBOX_DIR="${SANDBOX_DIR:-$(cd "$(dirname "$SOURCE")/.." && pwd)}"
+
+# shellcheck source=sandbox-common.sh
+source "$SANDBOX_DIR/bin/sandbox-common.sh"
+sandbox_parse_interactive_args freepi "Open the Freepi CLI inside the sandbox container" "$@"
+
+TIMESTAMP=$(date +%s)
+
+exec make -f "$SANDBOX_DIR/makefile" \
+  WORKSPACE="$WORKSPACE" \
+  CONTAINER_NAME="sandbox-freepi-$TIMESTAMP" \
+  freepi

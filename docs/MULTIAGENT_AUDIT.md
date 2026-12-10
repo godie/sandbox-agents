@@ -7,7 +7,7 @@
 ## 1. Estado actual
 
 `sandbox-agents` ofrece **ocho ejecutores** (OpenCode, Copilot, Hermes,
-Ollama, Claude, Jules, Qwen, Codex). Cada uno se invoca de forma aislada a
+Ollama, Claude, Qwen, Codex, Vibe, Devin, OpenHands). Cada uno se invoca de forma aislada a
 través de:
 
 - `bin/sandbox-<runner>` — wrapper que crea un contenedor único

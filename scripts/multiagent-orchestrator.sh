@@ -206,7 +206,7 @@ mark_flow_status running || true
 # ---------------------------------------------------------------------------
 # dispatch helpers
 # ---------------------------------------------------------------------------
-KNOWN_RUNNERS=(opencode copilot hermes ollama claude jules qwen codex)
+KNOWN_RUNNERS=(opencode copilot claude qwen codex vibe devin openhands agy hermes ollama)
 
 is_known_runner() {
     local r="$1"
