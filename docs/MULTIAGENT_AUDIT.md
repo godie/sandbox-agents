@@ -9,7 +9,7 @@
 > con el bus de handoff (`.handoff/<flow-id>/{inbox,outbox,log}` y
 > `state.json`), los runners se ejecutan via `step_dispatch_real`, el roster
 > es de **12 ejecutores** y la suite `./validate_multiagent.sh` (3 suites,
-> 24 casos) cubre el flujo. Las auditorías de seguridad viven en
+> 29 casos) cubre el flujo. Las auditorías de seguridad viven en
 > `~/security-audit-skill/sandbox-agents/run-{1,2}/REPORT.md`.
 
 ## 1. Estado actual

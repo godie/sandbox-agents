@@ -303,7 +303,7 @@ run_openhands() {
 
 run_agy() {
 	command -v agy >/dev/null 2>&1 || {
-		echo "Error: 'agy' no está en PATH. Instálalo con: curl -fsSL https://antigravity.google/cli/install.sh | bash" >&2
+		echo "Error: 'agy' no está en PATH. Instálalo desde https://github.com/google-antigravity/antigravity-cli/releases" >&2
 		exit 1
 	}
 	# agy corre con la cuenta del keyring o con GEMINI_API_KEY (modelProvider: gemini).

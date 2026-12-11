@@ -100,6 +100,8 @@ RUN set -eu; \
     fetch "https://github.com/google-antigravity/antigravity-cli/releases/download/${AGY_VERSION}/agy_cli_linux_${ARCH_RELEASE}.tar.gz" \
           /tmp/dl/agy.tar.gz "$AGY_SHA"; \
     tar -xzf /tmp/dl/agy.tar.gz -C /opt/agents/bin; \
+    # the 1.5.28 tarball ships a single top-level 'antigravity' binary; if a
+    # future release changes that layout, fail the build instead of guessing.
     mv /opt/agents/bin/antigravity /opt/agents/bin/agy; \
     fetch "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${ARCH_GH}.tar.gz" \
           /tmp/dl/gh.tar.gz "$GH_SHA"; \
