@@ -82,7 +82,8 @@ RUN set -eu; \
     fetch "https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/releases/qwen-code/v${QWEN_VERSION}/qwen-code-linux-${ARCH_RELEASE}.tar.gz" \
           /tmp/dl/qwen.tar.gz "$QWEN_SHA"; \
     tar -xzf /tmp/dl/qwen.tar.gz -C /opt; \
-    ln -sf /opt/qwen-code/bin/qwen /opt/agents/bin/qwen; \
+    printf '#!/bin/sh\nexec /opt/qwen-code/node/bin/node /opt/qwen-code/lib/cli-entry.js "$@"\n' \
+      > /opt/agents/bin/qwen; \
     fetch "https://github.com/openai/codex/releases/download/rust-v${CODEX_VERSION}/codex-package-${ARCH_RUST}-unknown-linux-musl.tar.gz" \
           /tmp/dl/codex.tar.gz "$CODEX_SHA"; \
     tar -xzf /tmp/dl/codex.tar.gz -C /opt/agents; \
