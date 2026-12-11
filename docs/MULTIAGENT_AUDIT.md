@@ -1,13 +1,22 @@
 # Auditoría de Orquestación Multi-Agente — `sandbox-agents`
 
-> **Alcance**: revisión del estado actual del repositorio en `/workspace`,
-> cuellos de botella detectados en la comunicación entre agentes y
-> recomendaciones de refactorización antes de adoptar flujos multi-agente.
+> **Alcance**: revisión del estado del repositorio al momento del audit
+> (pre-PR #2), cuellos de botella detectados en la comunicación entre agentes
+> y recomendaciones de refactorización antes de adoptar flujos multi-agente.
+>
+> **Estado actual (post PR #2, #5 y #7)**: las recomendaciones de este
+> documento están implementadas — existe `scripts/multiagent-orchestrator.sh`
+> con el bus de handoff (`.handoff/<flow-id>/{inbox,outbox,log}` y
+> `state.json`), los runners se ejecutan via `step_dispatch_real`, el roster
+> es de **12 ejecutores** y la suite `./validate_multiagent.sh` (3 suites,
+> 29 casos) cubre el flujo. Las auditorías de seguridad viven en
+> `~/security-audit-skill/sandbox-agents/run-{1,2}/REPORT.md`.
 
 ## 1. Estado actual
 
-`sandbox-agents` ofrece **ocho ejecutores** (OpenCode, Copilot, Hermes,
-Ollama, Claude, Qwen, Codex, Vibe, Devin, OpenHands). Cada uno se invoca de forma aislada a
+`sandbox-agents` ofrece **doce ejecutores** (opencode, copilot, claude,
+qwen, codex, vibe, devin, openhands, agy, hermes y ollama en modo tarea;
+freebuff y freepi como TUIs interactivas). Cada uno se invoca de forma aislada a
 través de:
 
 - `bin/sandbox-<runner>` — wrapper que crea un contenedor único

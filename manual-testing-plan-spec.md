@@ -19,6 +19,10 @@
 - **Project Path**: `/Users/diegomendozasalas/repos/sandbox-agents`
 
 ### Configured Executors
+> **Nota**: este plan se escribió con los 3 ejecutores originales. El roster
+> actual es de 12 (ver README §Available Executors); los tests de fase 1-2
+> aplican igual a cualquier runner no interactivo cambiando `RUNNER`.
+
 The following executors are available and configured:
 1. **OpenCode** — Uses `OPENCODE_KEY` (own API key)
 2. **OpenRouter** — Uses `OPENROUTER_API_KEY` (free tier models)
@@ -28,10 +32,20 @@ The following executors are available and configured:
 
 | Command | Path | Purpose |
 |---------|------|---------|
-| `sandbox-opencode` | `bin/sandbox-opencode` | OpenAI-powered agent |
+| `sandbox-opencode` | `bin/sandbox-opencode` | OpenCode AI CLI |
+| `sandbox-copilot` | `bin/sandbox-copilot` | GitHub Copilot CLI |
+| `sandbox-claude` | `bin/sandbox-claude` | Claude Code (Anthropic) |
+| `sandbox-qwen` | `bin/sandbox-qwen` | Qwen Code |
+| `sandbox-codex` | `bin/sandbox-codex` | Codex (OpenAI) |
+| `sandbox-vibe` | `bin/sandbox-vibe` | Mistral Vibe |
+| `sandbox-devin` | `bin/sandbox-devin` | Devin CLI |
+| `sandbox-openhands` | `bin/sandbox-openhands` | OpenHands |
+| `sandbox-agy` | `bin/sandbox-agy` | Antigravity CLI (Google) |
+| `sandbox-hermes` | `bin/sandbox-hermes` | Hermes via OpenRouter (HTTP, sin edición) |
+| `sandbox-ollama` | `bin/sandbox-ollama` | Ollama local (HTTP, sin edición) |
 | `sandbox-freebuff` | `bin/sandbox-freebuff` | Freebuff TUI — interactive only, no task mode |
-| `sandbox-hermes` | `bin/sandbox-hermes` | OpenRouter agent |
-| `sandbox-ollama` | `bin/sandbox-ollama` | Local Ollama agent |
+| `sandbox-freepi` | `bin/sandbox-freepi` | Freepi TUI — interactive only, no task mode |
+| `sandbox-multiagent` | `bin/sandbox-multiagent` | Orquestador multi-agente |
 
 ---
 

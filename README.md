@@ -51,12 +51,12 @@ The last column is what `scripts/run-task.sh` actually does when you pass no mod
 | vibe | `mistral-vibe 3.2.2` | none — `active_model` from `~/.vibe/config.toml`; override with `MODEL` (alias) |
 | devin | `devin 3000.17.16` | none — session default; override with `MODEL` |
 | openhands | `openhands 1.16.0` | `~/.openhands/agent_settings.json`; `MODEL` sets `LLM_MODEL` via `--override-with-envs` |
-| agy | official installer, self-updating (no pin) | none — session default; override with `MODEL` (`--model`) |
+| agy | `1.5.28` — GitHub release tarball, sha256-pinned | none — session default; override with `MODEL` (`--model`) |
 | hermes | — (HTTP) | `openrouter/nousresearch/hermes-3-llama-3.1-405b` |
 | ollama | — (HTTP) | `qwen3:latest` |
 | freebuff / freepi | `freebuff 0.2.38` / `free-pi-cli 0.6.35` | whatever you pick inside the TUI |
 
-Sources: `claude`, `codex`, `copilot`, `opencode` and `qwen` are installed from their official release archives, pinned by version and verified against a sha256 before unpacking (`Dockerfile`, stage `tools`). `devin`, `free-pi-cli` and `freebuff` still come from npm; `agy` uses its official installer because it publishes no pinned artifact.
+Sources: `claude`, `codex`, `copilot`, `opencode`, `qwen` **and `agy`** are installed from official release archives, pinned by version and verified against a sha256 before unpacking (`Dockerfile`, stage `tools`); `gh` comes from the checksummed cli/cli release tarball and the base image is pinned by digest. `devin`, `free-pi-cli` and `freebuff` still come from npm (pinned).
 
 ## Requirements
 
@@ -160,6 +160,7 @@ Optional build flags (all off by default):
 | `INSTALL_OPENHANDS=1` | Install OpenHands (~600 MB more; opt-in because it pulls ~171 packages) |
 | `INSTALL_BUILD_TOOLS=1` | Keep gcc/g++/make/python3-pip in the runtime image (for projects that compile native modules) |
 | `INSTALL_CURSOR=1` + `CURSOR_INSTALL_SHA256=...` | Install the Cursor CLI after verifying the installer digest |
+| `INSTALL_FREEBUFF_PREBINARY=1` | Pre-download the freebuff native binary at build time (opt-in because that download cannot be checksum-verified; with `0` it downloads on first use at runtime) |
 
 The image is a multi-stage build: caches and build tooling stay in the builder stage. Without the optional flags it comes out at ~4.8 GB (down from ~7.1 GB).
 

@@ -1,5 +1,12 @@
 # Review findings — multi-agent orchestration
 
+> **Documento histórico** (PR #2): todos los hallazgos quedaron corregidos y
+> verificados. El estado de salud actual lo emite `./validate_multiagent.sh`
+> (3 suites) y las auditorías de seguridad están en
+> `~/security-audit-skill/sandbox-agents/run-{1,2}/REPORT.md` (la de run-2
+> revalidó los 3 hallazgos del run-1 sobre el código actual: 2 fixed,
+> 1 reducido y sigue vigente como `build:unpinned-remote-execution`).
+
 Revisión del branch `tembo/audit-multiagent-integration-tests` (PR #2) contra `main`.
 Cada hallazgo se verificó leyendo el código **y** ejecutándolo (worktree aislado,
 `--dry-run`, `MULTIAGENT_DISPATCH` y `docker run` real).

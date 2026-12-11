@@ -11,7 +11,7 @@
 # ===========================================================================
 # Stage 1: fetch CLIs
 # ===========================================================================
-FROM node:22-bookworm-slim AS tools
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS tools
 
 # Every artifact below is pinned. Official release archives are verified against
 # a sha256 before they are unpacked, so a substituted download fails the build.
@@ -26,6 +26,8 @@ ARG MISTRAL_VIBE_VERSION=3.2.2
 ARG OPENHANDS_VERSION=1.16.0
 ARG DEVIN_VERSION=3000.17.16
 ARG FREEPI_VERSION=0.6.35
+ARG AGY_VERSION=1.5.28
+ARG GH_VERSION=2.107.0
 
 # OpenHands pulls ~171 packages; it is opt-in so the default image stays small.
 ARG INSTALL_OPENHANDS=0
@@ -55,8 +57,11 @@ RUN set -eu; \
         QWEN_SHA=f09c17f2746dba66dcfa6376958a9b351fbe62f01967f0940e3debcc79117301; \
         CODEX_SHA=adddda54e486a41e38b700771d4bb0da1a1d51cc77a2b57dbd0ebfb08f06abf3; \
         CLAUDE_SHA=7ed575937424744e244f16560d71438c1f4e77f3d1487b24d153d2750eb4baaa; \
+        AGY_SHA=b648a39bbab6d15c9b8516395cc59a14e39ae6c3ead23dc7f9d98cfe37371613; \
+        GH_SHA=3ff57ee1d323cf8ccb836f8fa4e59b9490aec0ebf596478e90f2ddd796bbb270; \
         CLAUDE_PLATFORM=linux-x64; \
         ARCH_RELEASE=x64; \
+        ARCH_GH=amd64; \
         ARCH_RUST=x86_64; \
         ;;\
       arm64) \
@@ -65,8 +70,11 @@ RUN set -eu; \
         QWEN_SHA=a3b123113fe75358a699307b5b774d86a4ada76b859a34f98de2dbea81a75ac0; \
         CODEX_SHA=0524f51c4a8a70af7d34b233fe637fb766283b6aa9803f73d4d9bbf0d8cde305; \
         CLAUDE_SHA=b406fb810df10643416b6699bcab0c64a4bb6c7a766b5c09a591ae0f7d3f6b91; \
+        AGY_SHA=5080e164544c0fd2f94bb2734e8a510d93793f0d7f0a58e62e5b9542540d7479; \
+        GH_SHA=2aa49071b5cc4665ae6f3af7d513f874fa9a648daf0aa4107f0630444ffbca1f; \
         CLAUDE_PLATFORM=linux-arm64; \
         ARCH_RELEASE=arm64; \
+        ARCH_GH=arm64; \
         ARCH_RUST=aarch64; \
         ;;\
       *) echo "unsupported architecture: $arch" >&2; exit 1 ;; \
@@ -89,6 +97,16 @@ RUN set -eu; \
     tar -xzf /tmp/dl/codex.tar.gz -C /opt/agents; \
     fetch "https://downloads.claude.ai/claude-code-releases/${CLAUDE_CODE_VERSION}/${CLAUDE_PLATFORM}/claude" \
           /opt/agents/bin/claude "$CLAUDE_SHA"; \
+    fetch "https://github.com/google-antigravity/antigravity-cli/releases/download/${AGY_VERSION}/agy_cli_linux_${ARCH_RELEASE}.tar.gz" \
+          /tmp/dl/agy.tar.gz "$AGY_SHA"; \
+    tar -xzf /tmp/dl/agy.tar.gz -C /opt/agents/bin; \
+    # the 1.5.28 tarball ships a single top-level 'antigravity' binary; if a
+    # future release changes that layout, fail the build instead of guessing.
+    mv /opt/agents/bin/antigravity /opt/agents/bin/agy; \
+    fetch "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${ARCH_GH}.tar.gz" \
+          /tmp/dl/gh.tar.gz "$GH_SHA"; \
+    tar -xzf /tmp/dl/gh.tar.gz -C /tmp/dl; \
+    cp /tmp/dl/gh_${GH_VERSION}_linux_${ARCH_GH}/bin/gh /opt/agents/bin/gh; \
     chmod 0755 /opt/agents/bin/*; \
     rm -rf /tmp/dl /opt/qwen-code/node/include
 
@@ -117,7 +135,7 @@ RUN python3 -m venv /opt/uv/python-base \
 # ===========================================================================
 # Stage 2: runtime image
 # ===========================================================================
-FROM node:22-bookworm-slim
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV HOME=/home/opencode
@@ -150,28 +168,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && if [ "$INSTALL_BUILD_TOOLS" = "1" ]; then \
          apt-get install -y --no-install-recommends gcc g++ make python3-pip; \
        fi \
-    && mkdir -p /etc/apt/keyrings \
-    && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
-      | tee /etc/apt/keyrings/githubcli-archive-keyring.gpg > /dev/null \
-    && chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
-    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
-      > /etc/apt/sources.list.d/github-cli.list \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends gh \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=tools /opt/npm /opt/npm
 COPY --from=tools /opt/agents /opt/agents
 COPY --from=tools /opt/uv /opt/uv
 COPY --from=tools /opt/qwen-code /opt/qwen-code
-
-# Antigravity CLI (agy). The official installer is downloaded to a file and then
-# executed (never piped into a shell) because agy ships as a self-updating binary
-# and publishes no pinnable package. Pin the image digest if you need bit-for-bit
-# reproducibility.
-RUN curl -fsSL -o /tmp/agy-install.sh https://antigravity.google/cli/install.sh \
- && bash /tmp/agy-install.sh --dir /opt/agents/bin \
- && rm -f /tmp/agy-install.sh
 
 # Optional Cursor CLI: downloaded to a file and verified against a reviewed
 # digest before execution; never piped straight into a shell.
@@ -190,13 +192,18 @@ RUN useradd -ms /bin/bash opencode \
   && install -o opencode -g opencode -m 0600 /dev/null /run/secrets/ssh_private_key \
   && chown -R opencode:opencode /workspace /home/opencode
 
-# Pre-download the freebuff Linux binary so it's baked into the image
-# The npm wrapper downloads a native binary to ~/.config/manicode/ on first run.
+# Optional: pre-download the freebuff Linux binary so it's baked into the image.
+# The npm wrapper downloads a native binary to ~/.config/manicode/ on first run;
+# that download is not checksum-verifiable, so it is opt-in (with 0 the binary
+# still downloads on first use at runtime).
 # 'script' (from bsdutils) provides a pseudo-TTY so the wrapper can start and download.
-# The timeout kills it after the download completes.
+ARG INSTALL_FREEBUFF_PREBINARY=0
 USER opencode
-RUN timeout 20 script -q -c "freebuff" /dev/null || true
-RUN test -f /home/opencode/.config/manicode/freebuff || echo "WARNING: freebuff binary not pre-downloaded (will download at runtime)"
+RUN if [ "$INSTALL_FREEBUFF_PREBINARY" = "1" ]; then \
+      timeout 20 script -q -c "freebuff" /dev/null || true; \
+      test -f /home/opencode/.config/manicode/freebuff \
+        || echo "WARNING: freebuff binary not pre-downloaded (will download at runtime)"; \
+    else echo "Skipping freebuff pre-download (INSTALL_FREEBUFF_PREBINARY=0)"; fi
 USER root
 
 WORKDIR /workspace
