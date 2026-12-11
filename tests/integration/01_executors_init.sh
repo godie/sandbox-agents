@@ -18,17 +18,21 @@ EXPECTED_WRAPPERS=(
     sandbox-codex
     sandbox-copilot
     sandbox-hermes
-    sandbox-jules
     sandbox-ollama
     sandbox-opencode
     sandbox-qwen
     sandbox-shell
     sandbox-agent
     sandbox-agents
-    sandbox-multiagent  # newly introduced
+    sandbox-multiagent
+    sandbox-vibe
+    sandbox-agy
+    sandbox-devin
+    sandbox-openhands
+    sandbox-freepi
 )
 
-EXPECTED_RUNNERS=(opencode copilot hermes ollama claude jules qwen codex)
+EXPECTED_RUNNERS=(opencode copilot hermes ollama claude qwen codex vibe devin openhands agy)
 
 test_wrapper_exists_and_executable() {
     local name
@@ -106,7 +110,8 @@ test_build_inputs_are_pinned() {
     content="$(cat "$df")"
 
     # No remote script may be piped into a shell.
-    if grep -Eq 'curl[^|]*\|[[:space:]]*(ba)?sh' "$df"; then
+    # `sh` must be the command itself: `| sha256sum` is a checksum, not a shell.
+    if grep -Eq 'curl[^|]*\|[[:space:]]*(ba|da|z)?sh([[:space:]]|$)' "$df"; then
         fail "Dockerfile pipes a remote script into a shell"
         return 1
     fi

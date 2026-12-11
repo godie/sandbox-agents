@@ -183,9 +183,21 @@ agent_status() {
       if [[ -n "${ANTHROPIC_API_KEY:-}" ]]; then echo "✅ ANTHROPIC_API_KEY detected"
       else echo "❌ ANTHROPIC_API_KEY missing"; fi
       ;;
-    jules)
-      if [[ -n "${GOOGLE_CLOUD_PROJECT:-}" ]]; then echo "✅ GOOGLE_CLOUD_PROJECT detected"
-      else echo "❌ GOOGLE_CLOUD_PROJECT missing"; fi
+    vibe)
+      if [[ -n "${MISTRAL_API_KEY:-}" ]]; then echo "✅ MISTRAL_API_KEY detected"
+      else echo "⚠️  MISTRAL_API_KEY not set (vibe can log in interactively)"; fi
+      ;;
+    devin)
+      if [[ -n "${DEVIN_API_KEY:-}" ]]; then echo "✅ DEVIN_API_KEY detected"
+      else echo "⚠️  DEVIN_API_KEY not set (devin login happens at runtime)"; fi
+      ;;
+    openhands)
+      if [[ -f "$HOME/.openhands/agent_settings.json" ]]; then echo "✅ OpenHands settings found"
+      else echo "⚠️  no ~/.openhands/agent_settings.json (openhands will prompt)"; fi
+      ;;
+    freepi)
+      if [[ -f "$HOME/.freepi/config.json" || -f "$HOME/.config/freepi/config.json" ]]; then echo "✅ Freepi session found"
+      else echo "⚠️  no Freepi session (sign-in happens on first run)"; fi
       ;;
     qwen)
       if [[ -f "$HOME/.qwen/oauth_creds.json" ]]; then echo "✅ Qwen OAuth credentials found"
@@ -300,7 +312,7 @@ ensure_path_setup() {
 }
 
 # ── Agent menu ─────────────────────────────────────────────────────────────
-ALL_AGENTS=(opencode copilot hermes ollama claude jules qwen codex freebuff)
+ALL_AGENTS=(opencode copilot claude qwen codex vibe devin openhands agy hermes ollama freebuff freepi)
 
 print_agent_menu() {
   echo ""
@@ -311,10 +323,13 @@ print_agent_menu() {
   echo "  [3] hermes     $(agent_status hermes)"
   echo "  [4] ollama     $(agent_status ollama)"
   echo "  [5] claude     $(agent_status claude)"
-  echo "  [6] jules      $(agent_status jules)"
-  echo "  [7] qwen       $(agent_status qwen)"
-  echo "  [8] codex      $(agent_status codex)"
-  echo "  [9] freebuff   $(agent_status freebuff)"
+  echo "  [6] vibe       $(agent_status vibe)"
+  echo "  [7] devin      $(agent_status devin)"
+  echo "  [8] openhands  $(agent_status openhands)"
+  echo "  [9] qwen       $(agent_status qwen)"
+  echo "  [c] codex      $(agent_status codex)"
+  echo "  [f] freebuff   $(agent_status freebuff)"
+  echo "  [p] freepi     $(agent_status freepi)"
   echo ""
   echo "  Also available:"
   echo "  [a] sandbox-agent    interactive menu"
@@ -348,10 +363,13 @@ parse_selection() {
       3) SELECTED_AGENTS+=("hermes") ;;
       4) SELECTED_AGENTS+=("ollama") ;;
       5) SELECTED_AGENTS+=("claude") ;;
-      6) SELECTED_AGENTS+=("jules") ;;
-      7) SELECTED_AGENTS+=("qwen") ;;
-      8) SELECTED_AGENTS+=("codex") ;;
-      9) SELECTED_AGENTS+=("freebuff") ;;
+      6) SELECTED_AGENTS+=("vibe") ;;
+      7) SELECTED_AGENTS+=("devin") ;;
+      8) SELECTED_AGENTS+=("openhands") ;;
+      9) SELECTED_AGENTS+=("qwen") ;;
+      c) SELECTED_AGENTS+=("codex") ;;
+      f) SELECTED_AGENTS+=("freebuff") ;;
+      p) SELECTED_AGENTS+=("freepi") ;;
       a|s) ;;  # always installed, skip
       \*)
         SELECTED_AGENTS=("${ALL_AGENTS[@]}")
@@ -448,17 +466,35 @@ configure_agent() {
         fi
       fi
       ;;
-    jules)
-      if [[ -z "${GOOGLE_CLOUD_PROJECT:-}" ]]; then
-        if confirm "GOOGLE_CLOUD_PROJECT missing. Enter it now?" "Y"; then
-          prompt_value value "GOOGLE_CLOUD_PROJECT"
+    vibe)
+      if [[ -z "${MISTRAL_API_KEY:-}" ]]; then
+        info "Vibe can sign in interactively with 'vibe --setup', or take MISTRAL_API_KEY."
+        if confirm "Set MISTRAL_API_KEY now?" "N"; then
+          prompt_secret value "MISTRAL_API_KEY"
           if [[ -n "$value" ]]; then
-            export GOOGLE_CLOUD_PROJECT="$value"
-            save_env_var GOOGLE_CLOUD_PROJECT "$value"
-            ok "Saved GOOGLE_CLOUD_PROJECT"
+            export MISTRAL_API_KEY="$value"
+            save_env_var MISTRAL_API_KEY "$value"
+            ok "Saved MISTRAL_API_KEY"
           fi
         fi
       fi
+      ;;
+    devin)
+      if [[ -z "${DEVIN_API_KEY:-}" ]]; then
+        info "Devin CLI authenticates on first run; DEVIN_API_KEY is optional for automation."
+      fi
+      ;;
+    agy)
+      if [[ -n "${GEMINI_API_KEY:-}" ]]; then echo "✅ GEMINI_API_KEY detected"
+      else echo "⚠️  GEMINI_API_KEY not set (agy falls back to keyring/browser login)"; fi
+      ;;
+    openhands)
+      if [[ ! -f "$HOME/.openhands/agent_settings.json" ]]; then
+        info "OpenHands reads its LLM settings from ~/.openhands/agent_settings.json on first run."
+      fi
+      ;;
+    freepi)
+      info "Freepi is interactive: it signs in on first run inside the container."
       ;;
     qwen)
       if [[ -f "$HOME/.qwen/oauth_creds.json" ]]; then

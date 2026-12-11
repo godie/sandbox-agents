@@ -15,7 +15,7 @@ export IMAGE CONTAINER_NAME SSH_KEY GITHUB_TOKEN_FILE AUTH_JSON SANDBOX_ROOT
 INSTALL_DIR           ?= $(HOME)/.local/bin
 BIN_NAME              ?= sandbox-agents
 
-.PHONY: help check-docker build run shell freebuff agent-task agent-ui install uninstall lint validate test
+.PHONY: help check-docker build run shell freebuff freepi agent-task agent-ui install uninstall lint validate test
 
 .DEFAULT_GOAL := help
 
@@ -27,6 +27,7 @@ help:
 	@echo "  make build          Construye la imagen $(IMAGE)"
 	@echo "  make run / shell    Shell interactivo; scripts en /opt/sandbox/scripts"
 	@echo "  make freebuff       Abre el TUI de freebuff dentro del contenedor"
+	@echo "  make freepi         Abre el CLI de Freepi dentro del contenedor"
 	@echo "  make agent-ui       Menú interactivo: ejecutor, modelo, tarea, rama/PR"
 	@echo "  make agent-task     Tarea en una sola invocación (RUNNER=opencode|copilot)"
 	@echo "  make install        Instala el binario $(BIN_NAME) en $(INSTALL_DIR)"
@@ -68,6 +69,10 @@ run: check-docker
 	@WORKSPACE="$(CURDIR)" "$(SANDBOX_ROOT)/scripts/sandbox-docker.sh" run
 
 shell: run
+
+freepi: check-docker
+	@WORKSPACE="$(if $(WORKSPACE),$(WORKSPACE),$(CURDIR))" CONTAINER_NAME="$(CONTAINER_NAME)" \
+		"$(SANDBOX_ROOT)/scripts/sandbox-docker.sh" run free-pi-cli
 
 freebuff: check-docker
 	@WORKSPACE="$(if $(WORKSPACE),$(WORKSPACE),$(CURDIR))" CONTAINER_NAME="$(CONTAINER_NAME)" \

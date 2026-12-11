@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Ejecuta la tarea con opencode, copilot, hermes, ollama, claude-code, jules, qwen o codex (dentro del contenedor).
+# Ejecuta la tarea con opencode, copilot, claude, qwen, codex, vibe, devin, openhands, agy,
+# hermes u ollama (dentro del contenedor).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -14,9 +15,10 @@ export COPILOT_GITHUB_TOKEN="${COPILOT_GITHUB_TOKEN:-$GH_TOKEN}"
 export OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-}"
 export OLLAMA_HOST="${OLLAMA_HOST:-http://host.docker.internal:11434}"
 export ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}"
-export GOOGLE_CLOUD_PROJECT="${GOOGLE_CLOUD_PROJECT:-}"
 export CODEX_API_KEY="${CODEX_API_KEY:-}"
 export DASHSCOPE_API_KEY="${DASHSCOPE_API_KEY:-}"
+export MISTRAL_API_KEY="${MISTRAL_API_KEY:-}"
+export GEMINI_API_KEY="${GEMINI_API_KEY:-${GOOGLE_API_KEY:-}}"
 export BAILIAN_CODING_PLAN_API_KEY="${BAILIAN_CODING_PLAN_API_KEY:-}"
 
 SANDBOX_SKIP_BRANCH="${SANDBOX_SKIP_BRANCH:-0}"
@@ -223,22 +225,6 @@ run_claude_code() {
 	exec claude --print --no-input $model_arg "$PROMPT"
 }
 
-run_jules() {
-	command -v jules >/dev/null 2>&1 || {
-		echo "Error: 'jules' not found. Install Jules from Google's jules-cli package."
-		exit 1
-	}
-	
-	[[ -n "$GOOGLE_CLOUD_PROJECT" ]] || {
-		echo "Warning: GOOGLE_CLOUD_PROJECT not set. Jules may require it."
-	}
-	
-	exec jules --task="$PROMPT" --skip-confirmation 2>/dev/null || {
-		echo "Error running Jules. Ensure Jules is properly configured."
-		exit 1
-	}
-}
-
 run_codex() {
 	[[ -n "$CODEX_API_KEY" ]] || [[ -n "$OPENAI_API_KEY" ]] || {
 		echo "Error: CODEX_API_KEY or OPENAI_API_KEY is required for Codex."
@@ -252,9 +238,10 @@ run_codex() {
 		exit 1
 	}
 	
-	local model="${MODEL:-claude-sonnet-4-20250514}"
+	local -a args=(--prompt "$PROMPT")
+	[[ -n "$MODEL" ]] && args=(--model "$MODEL" "${args[@]}")
 	
-	exec codex --model "$model" --prompt "$PROMPT"
+	exec codex "${args[@]}"
 }
 
 run_qwen() {
@@ -278,6 +265,55 @@ run_qwen() {
 	exec qwen "${args[@]}"
 }
 
+run_vibe() {
+	command -v vibe >/dev/null 2>&1 || {
+		echo "Error: 'vibe' no está en PATH. Instálalo con: uv tool install --python 3.14 mistral-vibe" >&2
+		exit 1
+	}
+	[[ -n "${MISTRAL_API_KEY:-}" ]] || echo "Warning: MISTRAL_API_KEY no está configurada; vibe usará su config/login." >&2
+	# Sin TTY no hay aprobación interactiva: el sandbox ya acota lo que el agente puede tocar.
+	local -a args=(--prompt "$PROMPT" --auto-approve)
+	[[ -n "$MODEL" ]] && args+=(--model "$MODEL")
+	exec vibe "${args[@]}"
+}
+
+run_devin() {
+	command -v devin >/dev/null 2>&1 || {
+		echo "Error: 'devin' no está en PATH. Instálalo con: npm install -g devin" >&2
+		exit 1
+	}
+	local -a args=(-p "$PROMPT")
+	[[ -n "$MODEL" ]] && args+=(--model "$MODEL")
+	exec devin "${args[@]}"
+}
+
+run_openhands() {
+	command -v openhands >/dev/null 2>&1 || {
+		echo "Error: 'openhands' no está en PATH. Instálalo con: uv tool install openhands --python 3.12" >&2
+		exit 1
+	}
+	# openhands toma el modelo de ~/.openhands o, con este flag, de LLM_MODEL.
+	local -a args=(--headless -t "$PROMPT")
+	if [[ -n "$MODEL" ]]; then
+		export LLM_MODEL="$MODEL"
+		args+=(--override-with-envs)
+	fi
+	exec openhands "${args[@]}"
+}
+
+run_agy() {
+	command -v agy >/dev/null 2>&1 || {
+		echo "Error: 'agy' no está en PATH. Instálalo con: curl -fsSL https://antigravity.google/cli/install.sh | bash" >&2
+		exit 1
+	}
+	# agy corre con la cuenta del keyring o con GEMINI_API_KEY (modelProvider: gemini).
+	[[ -n "${GEMINI_API_KEY:-}" ]] || echo "Warning: GEMINI_API_KEY no está configurada; agy intentará usar la sesión del keyring." >&2
+	# Sin TTY no hay nadie que apruebe tool calls; el contenedor ya acota el alcance.
+	local -a args=(--print "$PROMPT" --dangerously-skip-permissions)
+	[[ -n "$MODEL" ]] && args+=(--model "$MODEL")
+	exec agy "${args[@]}"
+}
+
 case "$(printf '%s' "$RUNNER" | tr '[:upper:]' '[:lower:]')" in
 opencode | code)
 	run_opencode
@@ -294,14 +330,28 @@ ollama | local)
 claude | claude-code | anthropic)
 	run_claude_code
 	;;
-jules | google | google-jules)
-	run_jules
-	;;
 qwen | qwen-code)
 	run_qwen
 	;;
 codex | openai-codex)
 	run_codex
+	;;
+vibe | mistral | mistral-vibe)
+	run_vibe
+	;;
+devin | cognition)
+	run_devin
+	;;
+openhands | open-hands)
+	run_openhands
+	;;
+agy | antigravity | antigravity-cli)
+	run_agy
+	;;
+freepi | free-pi-cli)
+	echo "Error: Freepi es interactivo (TUI), no tiene modo no interactivo." >&2
+	echo "Úsalo así:  sandbox-freepi         (abre el TUI dentro del contenedor)" >&2
+	exit 1
 	;;
 freebuff | free)
 	echo "Error: freebuff es interactivo (TUI), no tiene modo no interactivo." >&2
@@ -310,7 +360,7 @@ freebuff | free)
 	exit 1
 	;;
 *)
-	echo "Error: RUNNER desconocido: $RUNNER (usa opencode, copilot, hermes, ollama, claude-code, jules, qwen o codex)."
+	echo "Error: RUNNER desconocido: $RUNNER (usa opencode, copilot, hermes, ollama, claude, qwen, codex, vibe, devin, openhands o agy; freebuff y freepi son solo TUI)."
 	exit 1
 	;;
 esac

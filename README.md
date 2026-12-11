@@ -6,23 +6,30 @@
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/godie/sandbox-agents/main/scripts/install.sh)"
 ```
 
-Isolated Docker environment for running code agents ([**OpenCode**](https://opencode.ai/), **GitHub Copilot CLI**, **Hermes**, **Ollama**, **Claude Code**, **Jules**, **Qwen Code**, **Codex**) on a real repository: `git`, `gh`, optional branch, commit, push, and optional pull request.
+Isolated Docker environment for running code agents ([**OpenCode**](https://opencode.ai/), [**Copilot**](https://docs.github.com/en/copilot), [**Claude Code**](https://docs.anthropic.com/en/docs/claude-code), [**Qwen Code**](https://github.com/QwenLM/qwen-code), [**Codex**](https://github.com/openai/codex), [**Mistral Vibe**](https://github.com/mistralai/mistral-vibe), [**Devin**](https://github.com/CognitionAI/devin-cli), [**OpenHands**](https://github.com/All-Hands-AI/OpenHands), [**Antigravity CLI**](https://github.com/google-antigravity/antigravity-cli), **Hermes**, **Ollama**, plus the **freebuff** and **Freepi** TUIs) on a real repository: `git`, `gh`, optional branch, commit, push, and optional pull request.
 
 ## Available Executors
 
-The sandbox supports **eight** executors:
+The sandbox supports **thirteen** executors: eleven that run a task and exit, and two interactive TUIs.
 
-| Executor | Description | Key Variable |
-|----------|-------------|--------------|
-| **[opencode](https://opencode.ai/)** | [OpenCode AI CLI](https://opencode.ai/) | `OPENAI_API_KEY` |
-| **[copilot](https://github.com/features/copilot)** | GitHub Copilot CLI | `GITHUB_TOKEN` |
-| **hermes** | Hermes via OpenRouter | `OPENROUTER_API_KEY` |
-| **ollama** | Ollama local (Jan/Qwen) | `OLLAMA_HOST` (default: `http://host.docker.internal:11434`) |
-| **claude** | Claude Code (Anthropic) | `ANTHROPIC_API_KEY` |
-| **jules** | Jules (Google) | `GOOGLE_CLOUD_PROJECT` |
-| **qwen** | [Qwen Code](https://github.com/QwenLM/qwen-code) | `DASHSCOPE_API_KEY` |
-| **codex** | Codex (OpenAI) | `CODEX_API_KEY` |
-| **freebuff** | Freebuff TUI — interactive only, its own agents, zero cost | `FREEBUFF_CREDS` |
+| Executor | CLI | Task mode | Key / auth variable |
+|----------|-----|-----------|---------------------|
+| **[opencode](https://opencode.ai/)** | `opencode run` | `opencode ... "<prompt>"` | `OPENAI_API_KEY` (or an `opencode auth login` session) |
+| **[copilot](https://docs.github.com/en/copilot)** | `copilot -p` | `copilot -p ... --no-ask-user` | `GITHUB_TOKEN` |
+| **[claude](https://docs.anthropic.com/en/docs/claude-code)** | `claude --print` | `claude --print "<prompt>"` | `ANTHROPIC_API_KEY` |
+| **[qwen](https://github.com/QwenLM/qwen-code)** | `qwen -p` | `qwen -p "<prompt>"` | `DASHSCOPE_API_KEY` / `BAILIAN_CODING_PLAN_API_KEY`, or `qwen auth` OAuth |
+| **[codex](https://github.com/openai/codex)** | `codex --prompt` | `codex --prompt "<prompt>"` | `CODEX_API_KEY` or `OPENAI_API_KEY` |
+| **[vibe](https://github.com/mistralai/mistral-vibe)** | `vibe --prompt` | `vibe --prompt "<prompt>" --auto-approve` | `MISTRAL_API_KEY` (or `vibe --setup`) |
+| **[devin](https://github.com/CognitionAI/devin-cli)** | `devin -p` | `devin -p "<prompt>"` | Devin sign-in on first run (`DEVIN_API_KEY` optional) |
+| **[openhands](https://github.com/All-Hands-AI/OpenHands)** | `openhands --headless` | `openhands --headless -t "<prompt>"` | `~/.openhands/agent_settings.json` or `LLM_MODEL` + `LLM_API_KEY` |
+| **[agy](https://github.com/google-antigravity/antigravity-cli)** | `agy --print` | `agy --print "<prompt>"` | `GEMINI_API_KEY`, or keyring / browser sign-in |
+| **hermes** | `curl` → [OpenRouter](https://openrouter.ai/) | one-shot completion | `OPENROUTER_API_KEY` |
+| **ollama** | `curl` → local [Ollama](https://ollama.com/) | one-shot completion | `OLLAMA_HOST` (default `http://host.docker.internal:11434`) |
+| **freebuff** | `freebuff` | — (TUI only) | `FREEBUFF_CREDS` |
+| **freepi** | `free-pi-cli` | — (TUI only) | Freepi sign-in on first run |
+
+> `hermes` and `ollama` are plain one-shot HTTP calls: they print a response but cannot edit files or push. Use them for drafts and questions, not for the git workflow.
+> `freebuff` and `freepi` are interactive TUIs with their own agents and no non-interactive mode; open them with `sandbox-freebuff` / `sandbox-freepi` (or `make freebuff` / `make freepi`).
 
 Having a **reproducible sandbox** where an agent:
 
@@ -32,17 +39,24 @@ Having a **reproducible sandbox** where an agent:
 
 ## Available Executors (Details)
 
-| Executor | Description | Default Model |
-|----------|-------------|---------------|
-| [opencode](https://opencode.ai/) | [OpenCode AI CLI](https://opencode.ai/) | latest OpenCode |
-| [copilot](https://github.com/features/copilot) | GitHub Copilot CLI | GPT-4o / Claude Sonnet |
-| hermes | Hermes (Nous Research) | `openrouter/nousresearch/hermes-3-llama-3.1-405b` |
-| ollama | Ollama local (Jan) | `qwen3:latest` (change with `MODEL`) |
-| claude | Claude Code (Anthropic) | claude-opus-4-5 (change with `MODEL`) |
-| jules | Jules (Google) | Google's default model |
-| qwen | [Qwen Code](https://github.com/QwenLM/qwen-code) | `qwen3.6-plus` (change with `MODEL`) |
-| codex | Codex (OpenAI) | claude-sonnet-4-20250514 (change with `MODEL`) |
-| freebuff | Free AI Agent (interactive only, no task mode) | Whatever you pick inside the TUI |
+The last column is what `scripts/run-task.sh` actually does when you pass no model: a model id means it is passed explicitly, "none" means the CLI's own default is used and nothing is passed.
+
+| Executor | Pinned CLI version (image) | Default model in code |
+|----------|---------------------------|-----------------------|
+| opencode | `1.19.6` — GitHub release tarball, sha256-pinned | none — opencode's configured model; override with `-m provider/model` |
+| copilot | `1.0.124` — GitHub release tarball, sha256-pinned | none — Copilot's default; override with `--model` |
+| claude | `2.1.341` — native binary from downloads.claude.ai, sha256-pinned | none — Claude Code's default; override with `MODEL` |
+| qwen | `0.29.9` — standalone tarball (bundles its own node), sha256-pinned | `qwen3.6-plus` |
+| codex | `0.177.1` — GitHub release tarball (musl), sha256-pinned | none — Codex's default; override with `MODEL` |
+| vibe | `mistral-vibe 3.2.2` | none — `active_model` from `~/.vibe/config.toml`; override with `MODEL` (alias) |
+| devin | `devin 3000.17.16` | none — session default; override with `MODEL` |
+| openhands | `openhands 1.16.0` | `~/.openhands/agent_settings.json`; `MODEL` sets `LLM_MODEL` via `--override-with-envs` |
+| agy | official installer, self-updating (no pin) | none — session default; override with `MODEL` (`--model`) |
+| hermes | — (HTTP) | `openrouter/nousresearch/hermes-3-llama-3.1-405b` |
+| ollama | — (HTTP) | `qwen3:latest` |
+| freebuff / freepi | `freebuff 0.2.38` / `free-pi-cli 0.6.35` | whatever you pick inside the TUI |
+
+Sources: `claude`, `codex`, `copilot`, `opencode` and `qwen` are installed from their official release archives, pinned by version and verified against a sha256 before unpacking (`Dockerfile`, stage `tools`). `devin`, `free-pi-cli` and `freebuff` still come from npm; `agy` uses its official installer because it publishes no pinned artifact.
 
 ## Requirements
 
@@ -61,7 +75,9 @@ Having a **reproducible sandbox** where an agent:
 | `ANTHROPIC_API_KEY` | For Claude Code | [console.anthropic.com](https://console.anthropic.com/settings/keys) |
 | `CODEX_API_KEY` | For Codex | [platform.openai.com](https://platform.openai.com/api-keys) |
 | `GITHUB_TOKEN` | For Copilot, push, and PR | `gh auth token` or create manually |
-| `GOOGLE_CLOUD_PROJECT` | For Jules | [Google Cloud Console](https://console.cloud.google.com) |
+| `MISTRAL_API_KEY` | For Vibe | [console.mistral.ai](https://console.mistral.ai) (or `vibe --setup`) |
+| `DEVIN_API_KEY` | For Devin (optional) | Devin sign-in on first run |
+| `GEMINI_API_KEY` | For Antigravity CLI (headless) | [aistudio.google.com](https://aistudio.google.com/apikey) (otherwise keyring / browser login) |
 | `DASHSCOPE_API_KEY` | For Qwen Code | [Alibaba Cloud ModelStudio](https://modelstudio.console.alibabacloud.com/) |
 | `BAILIAN_CODING_PLAN_API_KEY` | For Qwen Code (Coding Plan) | [Alibaba Cloud Coding Plan](https://modelstudio.console.alibabacloud.com/?tab=coding-plan#/efm/coding-plan-index) |
 | `OLLAMA_HOST` | For Ollama | Default: `http://host.docker.internal:11434` |
@@ -137,6 +153,16 @@ export OPENAI_API_KEY=sk-...   # unless using Copilot exclusively
 make build
 ```
 
+Optional build flags (all off by default):
+
+| Flag | Effect |
+|------|--------|
+| `INSTALL_OPENHANDS=1` | Install OpenHands (~600 MB more; opt-in because it pulls ~171 packages) |
+| `INSTALL_BUILD_TOOLS=1` | Keep gcc/g++/make/python3-pip in the runtime image (for projects that compile native modules) |
+| `INSTALL_CURSOR=1` + `CURSOR_INSTALL_SHA256=...` | Install the Cursor CLI after verifying the installer digest |
+
+The image is a multi-stage build: caches and build tooling stay in the builder stage. Without the optional flags it comes out at ~4.8 GB (down from ~7.1 GB).
+
 ### 3. Verify Docker is Running
 
 ```bash
@@ -175,7 +201,11 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
 | `sandbox-hermes "task"` | Hermes (OpenRouter) | Run task with Hermes |
 | `sandbox-ollama "task"` | Ollama local | Run task with local Ollama |
 | `sandbox-claude "task"` | Claude Code (Anthropic) | Run task with Claude Code |
-| `sandbox-jules "task"` | Jules (Google) | Run task with Jules |
+| `sandbox-vibe "task"` | [Mistral Vibe](https://github.com/mistralai/mistral-vibe) | Run task with Vibe |
+| `sandbox-devin "task"` | [Devin CLI](https://github.com/CognitionAI/devin-cli) | Run task with Devin |
+| `sandbox-openhands "task"` | [OpenHands](https://github.com/All-Hands-AI/OpenHands) | Run task with OpenHands |
+| `sandbox-agy "task"` | [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli) | Run task with `agy` |
+| `sandbox-freepi` | [Freepi](https://freepi.ai) TUI | Open the Freepi CLI |
 | `sandbox-qwen "task"` | [Qwen Code](https://github.com/QwenLM/qwen-code) | Run task with Qwen Code |
 | `sandbox-codex "task"` | Codex (OpenAI) | Run task with Codex |
 | `sandbox-freebuff` | Freebuff TUI (zero cost) | Open the Freebuff TUI inside the container |
@@ -219,8 +249,15 @@ sandbox-ollama "Optimize queries"
 # Run with Claude Code (Anthropic)
 sandbox-claude "Add new API endpoint"
 
-# Run with Jules (Google)
-sandbox-jules "Write unit tests"
+# Run with Mistral Vibe
+sandbox-vibe "Write unit tests"
+
+# Run with Devin / OpenHands
+sandbox-devin "Fix the flaky test"
+sandbox-openhands "Add missing type hints"
+
+# Run with Antigravity CLI (Google)
+sandbox-agy "Explain this module and add tests"
 
 # Run with Qwen Code (Alibaba Cloud)
 sandbox-qwen "Optimize database queries"
@@ -334,7 +371,7 @@ WORKSPACE=/path/to/repo /path/to/sandbox-agents/scripts/sandbox-docker.sh run
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `RUNNER` | `opencode` | Agent executor to use: `opencode`, `copilot`, `hermes`, `ollama`, `claude`, `jules`, `qwen`, `codex` |
+| `RUNNER` | `opencode` | Agent executor: `opencode`, `copilot`, `claude`, `qwen`, `codex`, `vibe`, `devin`, `openhands`, `agy`, `hermes`, `ollama` (TUI only: `freebuff`, `freepi`) |
 | `MODEL` | executor default | Model to use for the executor |
 | `SANDBOX_MODEL` | - | Model passed to OpenCode `-m` or Copilot `--model` |
 | `CONTEXT` | - | Additional context appended to the task prompt |
@@ -348,7 +385,8 @@ WORKSPACE=/path/to/repo /path/to/sandbox-agents/scripts/sandbox-docker.sh run
 | `OPENROUTER_API_KEY` | For Hermes | OpenRouter API key for Hermes executor |
 | `CODEX_API_KEY` | For Codex | OpenAI API key for Codex executor |
 | `GITHUB_TOKEN` | For Copilot & PR | GitHub token for Copilot CLI and push/PR operations |
-| `GOOGLE_CLOUD_PROJECT` | For Jules | Google Cloud project ID for Jules executor |
+| `MISTRAL_API_KEY` | For Vibe | Mistral API key (`vibe --setup` also works) |
+| `DEVIN_API_KEY` | For Devin | Optional; Devin signs in on first run |
 | `DASHSCOPE_API_KEY` | For Qwen Code | Alibaba Cloud ModelStudio API key |
 | `BAILIAN_CODING_PLAN_API_KEY` | For Qwen Code (Coding Plan) | Alibaba Cloud Coding Plan API key |
 | `CURSOR_API_KEY` | Optional | API key for Cursor agent |
@@ -387,7 +425,7 @@ export ANTHROPIC_API_KEY=sk-ant-...
 export OPENROUTER_API_KEY=sk-or-...
 export CODEX_API_KEY=sk-...
 export GITHUB_TOKEN=ghp_...
-export GOOGLE_CLOUD_PROJECT=my-project
+export MISTRAL_API_KEY=your-mistral-key
 export DASHSCOPE_API_KEY=sk-...
 export BAILIAN_CODING_PLAN_API_KEY=sk-...
 
@@ -665,8 +703,11 @@ SSH_KEY=~/.ssh/id_rsa
 # Claude Code (Anthropic)
 ANTHROPIC_API_KEY=sk-ant-...
 
-# Jules (Google)
-GOOGLE_CLOUD_PROJECT=your-project-id
+# Mistral Vibe
+MISTRAL_API_KEY=your-mistral-key
+
+# Antigravity CLI (headless)
+GEMINI_API_KEY=your-gemini-key
 
 # Qwen Code (Alibaba Cloud)
 DASHSCOPE_API_KEY=sk-...
