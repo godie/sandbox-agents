@@ -44,6 +44,8 @@ The sandbox supports the following executors:
 | Executor | Command | Description |
 |----------|---------|-------------|
 | opencode | `sandbox-opencode` | OpenCode AI CLI |
+| agy | `sandbox-agy` | Antigravity CLI (Google) |
+| freepi | `sandbox-freepi` | Freepi TUI (interactive only) |
 | copilot | `sandbox-copilot` | GitHub Copilot CLI |
 | hermes | `sandbox-hermes` | Hermes via OpenRouter |
 | ollama | `sandbox-ollama` | Ollama local models |
@@ -60,4 +62,4 @@ The operational text received by the model is generated in:
 - `scripts/lib/workflow-instructions.sh` (snippet included in the prompt)
 - `scripts/run-task.sh` (assembles task + context + workflow)
 
-When adding new executors (in addition to **opencode**, **copilot**, **claude**, **qwen**, **codex**, **vibe**, **devin**, **openhands**), extend the `case` in `run-task.sh`, `KNOWN_RUNNERS` in `multiagent-orchestrator.sh`, and the list in `agent-interactive.sh` plus `ALL_AGENTS` in `install.sh`.
+When adding new executors (the roster is now opencode, copilot, claude, qwen, codex, vibe, devin, openhands, agy + hermes/ollama HTTP and the freebuff/freepi TUIs), extend the `case` in `run-task.sh`, `KNOWN_RUNNERS` in `multiagent-orchestrator.sh`, and the lists in `agent-interactive.sh` plus `ALL_AGENTS` in `install.sh`.
