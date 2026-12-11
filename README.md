@@ -43,11 +43,11 @@ The last column is what `scripts/run-task.sh` actually does when you pass no mod
 
 | Executor | Pinned CLI version (image) | Default model in code |
 |----------|---------------------------|-----------------------|
-| opencode | `opencode-ai 1.19.6` | none — opencode's configured model; override with `-m provider/model` |
-| copilot | `@github/copilot 1.0.124` | none — Copilot's default; override with `--model` |
-| claude | `@anthropic-ai/claude-code 2.1.337` | none — Claude Code's default; override with `MODEL` |
-| qwen | `@qwen-code/qwen-code 0.29.8` | `qwen3.6-plus` |
-| codex | `@openai/codex 0.175.0` | none — Codex's default; override with `MODEL` |
+| opencode | `1.19.6` — GitHub release tarball, sha256-pinned | none — opencode's configured model; override with `-m provider/model` |
+| copilot | `1.0.124` — GitHub release tarball, sha256-pinned | none — Copilot's default; override with `--model` |
+| claude | `2.1.341` — native binary from downloads.claude.ai, sha256-pinned | none — Claude Code's default; override with `MODEL` |
+| qwen | `0.29.9` — standalone tarball (bundles its own node), sha256-pinned | `qwen3.6-plus` |
+| codex | `0.177.1` — GitHub release tarball (musl), sha256-pinned | none — Codex's default; override with `MODEL` |
 | vibe | `mistral-vibe 3.2.2` | none — `active_model` from `~/.vibe/config.toml`; override with `MODEL` (alias) |
 | devin | `devin 3000.17.16` | none — session default; override with `MODEL` |
 | openhands | `openhands 1.16.0` | `~/.openhands/agent_settings.json`; `MODEL` sets `LLM_MODEL` via `--override-with-envs` |
@@ -55,6 +55,8 @@ The last column is what `scripts/run-task.sh` actually does when you pass no mod
 | hermes | — (HTTP) | `openrouter/nousresearch/hermes-3-llama-3.1-405b` |
 | ollama | — (HTTP) | `qwen3:latest` |
 | freebuff / freepi | `freebuff 0.2.38` / `free-pi-cli 0.6.35` | whatever you pick inside the TUI |
+
+Sources: `claude`, `codex`, `copilot`, `opencode` and `qwen` are installed from their official release archives, pinned by version and verified against a sha256 before unpacking (`Dockerfile`, stage `tools`). `devin`, `free-pi-cli` and `freebuff` still come from npm; `agy` uses its official installer because it publishes no pinned artifact.
 
 ## Requirements
 
@@ -150,6 +152,16 @@ cd sandbox-agents
 export OPENAI_API_KEY=sk-...   # unless using Copilot exclusively
 make build
 ```
+
+Optional build flags (all off by default):
+
+| Flag | Effect |
+|------|--------|
+| `INSTALL_OPENHANDS=1` | Install OpenHands (~600 MB more; opt-in because it pulls ~171 packages) |
+| `INSTALL_BUILD_TOOLS=1` | Keep gcc/g++/make/python3-pip in the runtime image (for projects that compile native modules) |
+| `INSTALL_CURSOR=1` + `CURSOR_INSTALL_SHA256=...` | Install the Cursor CLI after verifying the installer digest |
+
+The image is a multi-stage build: caches and build tooling stay in the builder stage. Without the optional flags it comes out at ~4.8 GB (down from ~7.1 GB).
 
 ### 3. Verify Docker is Running
 
