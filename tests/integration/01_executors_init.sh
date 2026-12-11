@@ -110,7 +110,8 @@ test_build_inputs_are_pinned() {
     content="$(cat "$df")"
 
     # No remote script may be piped into a shell.
-    if grep -Eq 'curl[^|]*\|[[:space:]]*(ba)?sh' "$df"; then
+    # `sh` must be the command itself: `| sha256sum` is a checksum, not a shell.
+    if grep -Eq 'curl[^|]*\|[[:space:]]*(ba|da|z)?sh([[:space:]]|$)' "$df"; then
         fail "Dockerfile pipes a remote script into a shell"
         return 1
     fi
